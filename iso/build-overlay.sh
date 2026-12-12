@@ -68,7 +68,7 @@ fi
 
 for pkg in "${PACKAGES[@]}"; do
 	echo "==> Building package: ${pkg}"
-	(cd "${VOID_PKGS_DIR}" && ./xbps-src pkg -a "${ARCH}" "${pkg}")
+	(cd "${VOID_PKGS_DIR}" && ./xbps-src -A "${ARCH}" pkg "${pkg}")
 done
 
 echo "==> Overlay repository ready at: ${VOID_PKGS_DIR}/hostdir/binpkgs"
