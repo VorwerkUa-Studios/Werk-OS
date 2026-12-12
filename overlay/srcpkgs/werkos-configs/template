@@ -7,12 +7,8 @@ maintainer="VorwerkUa-Studios <vorwerkua@ukr.net>"
 license="MIT"
 homepage="https://github.com/VorwerkUa-Studios/WerkOS"
 conf_files="
- /etc/sysctl.d/99-werkos-gaming.conf
- /etc/sysctl.d/99-werkos-security.conf
- /etc/modprobe.d/werkos-gaming.conf
  /etc/modules-load.d/werkos.conf
  /etc/nftables.conf
- /etc/dracut.conf.d/10-werkos-crypto.conf
  /etc/dnscrypt-proxy/dnscrypt-proxy.toml
  /etc/NetworkManager/conf.d/10-werkos-privacy.conf
  /etc/resolv.conf
@@ -26,9 +22,9 @@ conf_files="
 
 do_install() {
 	# Kernel & system tuning
-	vinstall "${FILESDIR}/sysctl.d/99-werkos-gaming.conf" 644 etc/sysctl.d
-	vinstall "${FILESDIR}/sysctl.d/99-werkos-security.conf" 644 etc/sysctl.d
-	vinstall "${FILESDIR}/modprobe.d/werkos-gaming.conf" 644 etc/modprobe.d
+	vinstall "${FILESDIR}/sysctl.d/99-werkos-gaming.conf" 644 usr/lib/sysctl.d
+	vinstall "${FILESDIR}/sysctl.d/99-werkos-security.conf" 644 usr/lib/sysctl.d
+	vinstall "${FILESDIR}/modprobe.d/werkos-gaming.conf" 644 usr/lib/modprobe.d
 	vinstall "${FILESDIR}/modules-load.d/werkos.conf" 644 etc/modules-load.d
 
 	# Udev rules
@@ -37,7 +33,7 @@ do_install() {
 
 	# Firewall, DNS, privacy, limits, earlyoom, dracut, Secure Boot hook
 	vinstall "${FILESDIR}/nftables/nftables.conf" 600 etc
-	vinstall "${FILESDIR}/dracut.conf.d/10-werkos-crypto.conf" 644 etc/dracut.conf.d
+	vinstall "${FILESDIR}/dracut.conf.d/10-werkos-crypto.conf" 644 usr/lib/dracut/dracut.conf.d
 	vinstall "${FILESDIR}/networkmanager/10-werkos-privacy.conf" 644 etc/NetworkManager/conf.d
 	vinstall "${FILESDIR}/security/resolv.conf" 644 etc
 	vinstall "${FILESDIR}/security/99-werkos-nocore.conf" 644 etc/security/limits.d
@@ -51,9 +47,9 @@ do_install() {
 	vinstall "${FILESDIR}/desktop/gamemode/gamemode.ini" 644 etc
 
 	# Utility scripts
-	vinstall "${FILESDIR}/bin/werkos-snapshot" 755 usr/local/sbin
-	vinstall "${FILESDIR}/bin/werkos-update" 755 usr/local/sbin
-	vinstall "${FILESDIR}/bin/werkos-game" 755 usr/local/bin
+	vinstall "${FILESDIR}/bin/werkos-snapshot" 755 usr/bin
+	vinstall "${FILESDIR}/bin/werkos-update" 755 usr/bin
+	vinstall "${FILESDIR}/bin/werkos-game" 755 usr/bin
 
 	# Display manager (tuigreet with Wayland + X11 fallback session picker)
 	vinstall "${FILESDIR}/greetd/config.toml" 644 etc/greetd
