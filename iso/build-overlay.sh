@@ -27,7 +27,7 @@ fi
 
 if [ ! -d "${VOID_PKGS_DIR}/masterdir" ] && [ ! -e "${VOID_PKGS_DIR}/masterdir/.xbps-chroot-ready" ]; then
 	echo "==> Bootstrapping xbps-src binary-bootstrap..."
-	(cd "${VOID_PKGS_DIR}" && ./xbps-src binary-bootstrap "${ARCH}")
+	(cd "${VOID_PKGS_DIR}" && ./xbps-src -A "${ARCH}" binary-bootstrap)
 fi
 
 echo "==> Syncing WerkOS overlay templates into void-packages/srcpkgs..."
