@@ -201,7 +201,7 @@ else
 		REPO_ARGS=(-R "${REPO_OVERLAY}" "${REPO_ARGS[@]}")
 	fi
 
-	GRUB_PKG="grub-i386-pc"
+	GRUB_PKG="grub"
 	if [ "${FIRMWARE}" = "uefi" ]; then
 		GRUB_PKG="grub-x86_64-efi"
 	fi
