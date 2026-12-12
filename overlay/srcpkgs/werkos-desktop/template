@@ -9,6 +9,7 @@ license="MIT"
 homepage="https://github.com/VorwerkUa-Studios/WerkOS"
 depends="
  werkos-base>=${version}_${revision}
+ werkos-control>=0.1.0_1
  labwc
  openbox
  xorg-minimal
@@ -35,6 +36,9 @@ depends="
  pcmanfm-qt
  mate-polkit
  gvfs
+ network-manager-applet
+ blueman
+ pavucontrol
  adwaita-icon-theme
  noto-fonts-ttf
  font-awesome6

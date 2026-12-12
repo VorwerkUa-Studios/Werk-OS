@@ -10,6 +10,8 @@ Usage:
   werkos-snapshot create [label]   Create read-only Btrfs snapshots of / and /home
   werkos-snapshot list             List existing WerkOS snapshots
   werkos-snapshot prune [keep]     Keep newest N snapshots (default: 10)
+
+Snapshot labels may contain only letters, digits, dots, underscores, and hyphens.
 EOF
 }
 
@@ -18,8 +20,10 @@ if [ "$(id -u)" -ne 0 ]; then
 	exit 1
 fi
 
-if [ ! -d "${SNAP_ROOT}" ]; then
-	echo "ERROR: ${SNAP_ROOT} does not exist (requires WerkOS Btrfs layout)." >&2
+if [ ! -d "${SNAP_ROOT}" ] \
+	|| ! mountpoint -q "${SNAP_ROOT}" \
+	|| [ "$(findmnt -n -o FSTYPE --target "${SNAP_ROOT}")" != "btrfs" ]; then
+	echo "ERROR: ${SNAP_ROOT} is not a mounted snapshot subvolume." >&2
 	exit 1
 fi
 
@@ -27,12 +31,31 @@ CMD="${1:-list}"
 case "${CMD}" in
 	create)
 		LABEL="${2:-manual}"
+		if [ "${#LABEL}" -gt 48 ]; then
+			echo "ERROR: Snapshot label must not exceed 48 characters." >&2
+			exit 2
+		fi
+		case "${LABEL}" in
+			''|.|..|*[!A-Za-z0-9._-]*)
+				echo "ERROR: Snapshot label contains unsupported characters." >&2
+				exit 2
+				;;
+		esac
 		STAMP="$(date +%Y%m%d-%H%M%S)"
 		NAME="${STAMP}-${LABEL}"
 		mkdir -p "${SNAP_ROOT}/${NAME}"
-		btrfs subvolume snapshot -r / "${SNAP_ROOT}/${NAME}/root"
+		if ! btrfs subvolume snapshot -r / "${SNAP_ROOT}/${NAME}/root"; then
+			rmdir "${SNAP_ROOT}/${NAME}"
+			echo "ERROR: Could not snapshot the root subvolume." >&2
+			exit 1
+		fi
 		if [ -d /home ]; then
-			btrfs subvolume snapshot -r /home "${SNAP_ROOT}/${NAME}/home" || true
+			if ! btrfs subvolume snapshot -r /home "${SNAP_ROOT}/${NAME}/home"; then
+				echo "ERROR: Could not snapshot /home; removing the incomplete root snapshot." >&2
+				btrfs subvolume delete "${SNAP_ROOT}/${NAME}/root"
+				rmdir "${SNAP_ROOT}/${NAME}"
+				exit 1
+			fi
 		fi
 		echo "Created snapshot: ${SNAP_ROOT}/${NAME}"
 		;;
@@ -41,14 +64,28 @@ case "${CMD}" in
 		;;
 	prune)
 		KEEP="${2:-10}"
-		# Remove oldest snapshots beyond KEEP (ISO-8601 names sort chronologically)
+		case "${KEEP}" in
+			''|*[!0-9]*)
+				echo "ERROR: Snapshot retention must be a positive integer." >&2
+				exit 2
+				;;
+		esac
+		if [ "${#KEEP}" -gt 4 ] || [ "${KEEP}" -lt 1 ]; then
+			echo "ERROR: Snapshot retention must be between 1 and 9999." >&2
+			exit 2
+		fi
+		# Timestamp-prefixed names sort chronologically.
 		COUNT=0
-		find "${SNAP_ROOT}" -mindepth 1 -maxdepth 1 -type d | sort -r | while IFS= read -r dir_path; do
+		find "${SNAP_ROOT}" -mindepth 1 -maxdepth 1 -type d -name '????????-??????-*' | sort -r | while IFS= read -r dir_path; do
 			COUNT=$((COUNT + 1))
 			if [ "${COUNT}" -gt "${KEEP}" ]; then
-				[ -d "${dir_path}/root" ] && btrfs subvolume delete "${dir_path}/root"
-				[ -d "${dir_path}/home" ] && btrfs subvolume delete "${dir_path}/home"
-				rmdir "${dir_path}" 2>/dev/null || true
+				if [ -d "${dir_path}/root" ]; then
+					btrfs subvolume delete "${dir_path}/root"
+				fi
+				if [ -d "${dir_path}/home" ]; then
+					btrfs subvolume delete "${dir_path}/home"
+				fi
+				rmdir "${dir_path}"
 			fi
 		done
 		;;

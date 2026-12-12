@@ -8,6 +8,7 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 MNT="/mnt"
+INSTALL_CONFIG_FILE=""
 REPO_UPSTREAM="${WERKOS_REPO_UPSTREAM:-https://repo-default.voidlinux.org/current}"
 REPO_NONFREE="${WERKOS_REPO_NONFREE:-https://repo-default.voidlinux.org/current/nonfree}"
 REPO_MULTILIB="${WERKOS_REPO_MULTILIB:-https://repo-default.voidlinux.org/current/multilib}"
@@ -32,6 +33,9 @@ detect_cipher() {
 
 cleanup() {
 	set +e
+	if [ -n "${INSTALL_CONFIG_FILE}" ]; then
+		rm -f "${INSTALL_CONFIG_FILE}"
+	fi
 	umount -R "${MNT}" 2>/dev/null || true
 	cryptsetup close werkos_crypt 2>/dev/null || true
 }
@@ -50,7 +54,7 @@ echo "LUKS2 cipher  : ${CIPHER} (${KEYSIZE}-bit)"
 echo ""
 echo "Installation source:"
 echo "  1) Offline (from this Live ISO - recommended, fast, no internet needed)"
-echo "  2) Online  (download fresh packages via XBPS)"
+echo "  2) Online  (refresh copied ISO packages via XBPS)"
 read -r -p "Choose mode [1]: " INSTALL_CHOICE
 INSTALL_MODE="offline"
 if [ "${INSTALL_CHOICE:-1}" = "2" ] || [ "${1:-}" = "--online" ]; then
@@ -66,6 +70,14 @@ if [ ! -b "${DISK}" ]; then
 	echo "ERROR: '${DISK}' is not a valid block device." >&2
 	exit 1
 fi
+if [ "$(lsblk -dnro TYPE "${DISK}")" != "disk" ]; then
+	echo "ERROR: Select a whole disk, not a partition or mapped device." >&2
+	exit 1
+fi
+if lsblk -nrpo MOUNTPOINT "${DISK}" | grep -q '[^[:space:]]'; then
+	echo "ERROR: The selected disk or one of its partitions is mounted. Unmount it first." >&2
+	exit 1
+fi
 
 echo "WARNING: ALL DATA ON ${DISK} WILL BE PERMANENTLY ERASED!"
 read -r -p "Type YES to continue: " CONFIRM
@@ -76,12 +88,24 @@ fi
 
 read -r -p "Hostname [werkos]: " HOSTNAME
 HOSTNAME="${HOSTNAME:-werkos}"
+if [ "${#HOSTNAME}" -gt 253 ] || ! [[ "${HOSTNAME}" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$ ]]; then
+	echo "ERROR: Hostname must contain valid DNS labels (letters, digits, and internal hyphens)." >&2
+	exit 1
+fi
 
 read -r -p "Username [gamer]: " USERNAME
 USERNAME="${USERNAME:-gamer}"
+if [ "${#USERNAME}" -gt 32 ] || ! [[ "${USERNAME}" =~ ^[a-z_][a-z0-9_-]*$ ]]; then
+	echo "ERROR: Username must start with a lowercase letter or underscore and use only lowercase letters, digits, '_' or '-'."
+	exit 1
+fi
 
 read -r -p "Timezone [Europe/Kyiv]: " TIMEZONE
 TIMEZONE="${TIMEZONE:-Europe/Kyiv}"
+if [[ "${TIMEZONE}" = /* || "${TIMEZONE}" = *..* ]] || [ ! -f "/usr/share/zoneinfo/${TIMEZONE}" ]; then
+	echo "ERROR: Select a valid timezone from /usr/share/zoneinfo." >&2
+	exit 1
+fi
 
 read -r -s -p "LUKS2 disk encryption passphrase: " LUKS_PASS
 echo ""
@@ -174,25 +198,25 @@ if [ "${FIRMWARE}" = "uefi" ]; then
 	mount "${EFI_PART}" "${MNT}/boot/efi"
 fi
 
-if [ "${INSTALL_MODE}" = "offline" ]; then
-	echo "==> Copying live WerkOS system offline into ${MNT}..."
-	tar --one-file-system --xattrs --acls -C / -cpf - \
-		--exclude='./dev/*' \
-		--exclude='./proc/*' \
-		--exclude='./sys/*' \
-		--exclude='./run/*' \
-		--exclude='./tmp/*' \
-		--exclude='./mnt/*' \
-		--exclude='./media/*' \
-		--exclude='./boot/efi/*' \
-		--exclude='./var/tmp/*' \
-		--exclude='./var/cache/xbps/*' \
-		--exclude='./lost+found' \
-		. | tar --xattrs --acls -C "${MNT}" -xpf -
-	mkdir -p "${MNT}/dev" "${MNT}/proc" "${MNT}/sys" "${MNT}/run" "${MNT}/tmp" "${MNT}/mnt"
-	chmod 1777 "${MNT}/tmp"
-else
-	echo "==> Bootstrapping WerkOS packages online into ${MNT}..."
+echo "==> Copying live WerkOS system into ${MNT}..."
+tar --one-file-system --xattrs --acls -C / -cpf - \
+	--exclude='./dev/*' \
+	--exclude='./proc/*' \
+	--exclude='./sys/*' \
+	--exclude='./run/*' \
+	--exclude='./tmp/*' \
+	--exclude='./mnt/*' \
+	--exclude='./media/*' \
+	--exclude='./boot/efi/*' \
+	--exclude='./var/tmp/*' \
+	--exclude='./var/cache/xbps/*' \
+	--exclude='./lost+found' \
+	. | tar --xattrs --acls -C "${MNT}" -xpf -
+mkdir -p "${MNT}/dev" "${MNT}/proc" "${MNT}/sys" "${MNT}/run" "${MNT}/tmp" "${MNT}/mnt"
+chmod 1777 "${MNT}/tmp"
+
+if [ "${INSTALL_MODE}" = "online" ]; then
+	echo "==> Refreshing installed packages from the online repositories..."
 	mkdir -p "${MNT}/var/db/xbps/keys"
 	cp /var/db/xbps/keys/* "${MNT}/var/db/xbps/keys/" 2>/dev/null || true
 
@@ -201,16 +225,8 @@ else
 		REPO_ARGS=(-R "${REPO_OVERLAY}" "${REPO_ARGS[@]}")
 	fi
 
-	GRUB_PKG="grub"
-	if [ "${FIRMWARE}" = "uefi" ]; then
-		GRUB_PKG="grub-x86_64-efi"
-	fi
-
-	XBPS_ARCH=x86_64 xbps-install -Sy -r "${MNT}" "${REPO_ARGS[@]}" \
-		werkos-base werkos-desktop werkos-gaming werkos-security linux-werkos linux-werkos-headers \
-		sof-firmware intel-ucode \
-		mesa-dri-32bit mesa-vulkan-radeon-32bit mesa-vulkan-intel-32bit vulkan-loader-32bit \
-		"${GRUB_PKG}" efibootmgr
+	XBPS_ARCH=x86_64 xbps-install -Suy -r "${MNT}" "${REPO_ARGS[@]}" xbps
+	XBPS_ARCH=x86_64 xbps-install -Su -r "${MNT}" "${REPO_ARGS[@]}"
 fi
 
 CRYPT_UUID="$(blkid -s UUID -o value "${CRYPT_PART}")"
@@ -242,8 +258,22 @@ mount --rbind /sys "${MNT}/sys" && mount --make-rslave "${MNT}/sys"
 mount --rbind /dev "${MNT}/dev" && mount --make-rslave "${MNT}/dev"
 mount --rbind /proc "${MNT}/proc" && mount --make-rslave "${MNT}/proc"
 
-chroot "${MNT}" /bin/bash -euo pipefail <<CHROOT_EOF
-echo "${HOSTNAME}" > /etc/hostname
+INSTALL_CONFIG_FILE="${MNT}/root/.werkos-install-config"
+(umask 077; mkdir -p "${MNT}/root")
+(umask 077; printf '%s\0' "${HOSTNAME}" "${TIMEZONE}" "${USERNAME}" "${USER_PASS}" "${CRYPT_UUID}" > "${INSTALL_CONFIG_FILE}")
+chmod 600 "${INSTALL_CONFIG_FILE}"
+
+chroot "${MNT}" /bin/bash -euo pipefail -s -- <<'CHROOT_EOF'
+exec 3</root/.werkos-install-config
+IFS= read -r -d '' HOSTNAME <&3
+IFS= read -r -d '' TIMEZONE <&3
+IFS= read -r -d '' USERNAME <&3
+IFS= read -r -d '' USER_PASS <&3
+IFS= read -r -d '' CRYPT_UUID <&3
+exec 3<&-
+rm -f /root/.werkos-install-config
+
+printf '%s\n' "${HOSTNAME}" > /etc/hostname
 ln -sf "/usr/share/zoneinfo/${TIMEZONE}" /etc/localtime
 
 # Remove live-session user and live-only overrides when installed offline
@@ -257,8 +287,9 @@ if command -v dbus-uuidgen >/dev/null 2>&1; then
 	dbus-uuidgen --ensure=/etc/machine-id
 fi
 
-useradd -m -G wheel,video,audio,input,storage,seatd,bluetooth -s /bin/bash "${USERNAME}"
-echo "${USERNAME}:${USER_PASS}" | chpasswd
+getent group network >/dev/null || groupadd -r network
+useradd -m -G wheel,video,audio,input,storage,seatd,bluetooth,network -s /bin/bash "${USERNAME}"
+printf '%s:%s\n' "${USERNAME}" "${USER_PASS}" | chpasswd
 passwd -l root
 
 # Allow wheel sudo access

@@ -7,6 +7,10 @@ TEMPLATE="${ROOT_DIR}/overlay/srcpkgs/linux-werkos/template"
 
 CURRENT_VER="$(awk -F= '/^version=/{print $2}' "${TEMPLATE}")"
 TARGET_VER="${1:-${CURRENT_VER}}"
+if [[ ! "${TARGET_VER}" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
+	echo "ERROR: Kernel version must contain only numeric release components (for example 7.3.8)." >&2
+	exit 2
+fi
 MAJOR="${TARGET_VER%%.*}"
 TARBALL="linux-${TARGET_VER}.tar.xz"
 BASE_URL="https://cdn.kernel.org/pub/linux/kernel/v${MAJOR}.x"
@@ -18,12 +22,17 @@ trap 'rm -f "${TMP_SHA}"' EXIT
 
 curl -fsSL "${SHA_URL}" -o "${TMP_SHA}"
 
-# Verify PGP signature if kernel.org keys exist in local GPG keyring
+# Verify the signature whenever the signing key is available. A bad signature
+# is an error; only a missing public key permits the HTTPS-only fallback.
 if command -v gpg >/dev/null 2>&1; then
-	if gpg --verify "${TMP_SHA}" >/dev/null 2>&1; then
+	GPG_STATUS="$(gpg --status-fd 1 --verify "${TMP_SHA}" 2>/dev/null || true)"
+	if grep -q '^\[GNUPG:\] VALIDSIG ' <<< "${GPG_STATUS}"; then
 		echo "==> Verified kernel.org PGP signature on sha256sums.asc"
+	elif grep -q '^\[GNUPG:\] NO_PUBKEY ' <<< "${GPG_STATUS}"; then
+		echo "==> Note: kernel.org signing key is not in the local keyring; relying on HTTPS and SHA256." >&2
 	else
-		echo "==> Note: kernel.org PGP key not in keyring (skipping gpg --verify; import Autosigner keys for full PGP verification)." >&2
+		echo "ERROR: sha256sums.asc has an invalid or unverifiable PGP signature." >&2
+		exit 1
 	fi
 fi
 
@@ -31,6 +40,10 @@ SHA256="$(awk -v f="${TARBALL}" '$2 == f {print $1; exit}' "${TMP_SHA}")"
 
 if [ -z "${SHA256}" ]; then
 	echo "ERROR: Could not find ${TARBALL} in ${SHA_URL}." >&2
+	exit 1
+fi
+if [[ ! "${SHA256}" =~ ^[0-9a-fA-F]{64}$ ]]; then
+	echo "ERROR: The checksum for ${TARBALL} is malformed." >&2
 	exit 1
 fi
 

@@ -38,7 +38,16 @@ cp -a "${ROOT_DIR}/installer/werkos-install.sh" "${LIVE_INCLUDE}/usr/local/sbin/
 chmod 755 "${LIVE_INCLUDE}/usr/local/sbin/werkos-install"
 
 # Normalize whitespace in package list
-PKGS="$(printf '%s' "${WERKOS_ISO_PACKAGES}" | tr '\n' ' ' | xargs)"
+if [ "${BUILD_KERNEL:-1}" = "0" ]; then
+	PKGS="$(printf '%s\n' "${WERKOS_ISO_PACKAGES}" | sed -E \
+		-e '/^[[:space:]]*linux-werkos(-headers)?[[:space:]]*$/d')"
+	PKGS="${PKGS}
+linux
+linux-headers"
+else
+	PKGS="${WERKOS_ISO_PACKAGES}"
+fi
+PKGS="$(printf '%s' "${PKGS}" | tr '\n' ' ' | xargs)"
 
 KERNEL_ARG=()
 if [ "${BUILD_KERNEL:-1}" = "1" ]; then
@@ -66,7 +75,9 @@ echo "==> Building WerkOS Live ISO via void-mklive/mklive.sh..."
 		-C "${WERKOS_KCMDLINE}"
 )
 
-if [ -f "${OUT_DIR}/${ISO_NAME}" ]; then
-	sha256sum "${OUT_DIR}/${ISO_NAME}" > "${OUT_DIR}/${ISO_NAME}.sha256"
-	echo "==> Generated: ${OUT_DIR}/${ISO_NAME}"
+if [ ! -s "${OUT_DIR}/${ISO_NAME}" ]; then
+	echo "ERROR: ISO build did not produce ${OUT_DIR}/${ISO_NAME}." >&2
+	exit 1
 fi
+sha256sum "${OUT_DIR}/${ISO_NAME}" > "${OUT_DIR}/${ISO_NAME}.sha256"
+echo "==> Generated: ${OUT_DIR}/${ISO_NAME}"

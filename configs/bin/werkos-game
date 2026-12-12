@@ -7,14 +7,34 @@ if [ "$#" -eq 0 ]; then
 	exit 1
 fi
 
-if command -v mangohud >/dev/null 2>&1 && [ "${WERKOS_MANGOHUD:-1}" = "1" ]; then
-	if command -v gamemoderun >/dev/null 2>&1; then
+SETTINGS_FILE="${XDG_CONFIG_HOME:-${HOME}/.config}/werkos/control.conf"
+GAMEMODE="${WERKOS_GAMEMODE:-1}"
+MANGOHUD="${WERKOS_MANGOHUD:-0}"
+if [ -r "${SETTINGS_FILE}" ]; then
+	while IFS='=' read -r key value; do
+		case "${key}" in
+			GAMEMODE)
+				if [ -z "${WERKOS_GAMEMODE+x}" ] && { [ "${value}" = "0" ] || [ "${value}" = "1" ]; }; then
+					GAMEMODE="${value}"
+				fi
+				;;
+			MANGOHUD)
+				if [ -z "${WERKOS_MANGOHUD+x}" ] && { [ "${value}" = "0" ] || [ "${value}" = "1" ]; }; then
+					MANGOHUD="${value}"
+				fi
+				;;
+		esac
+	done < "${SETTINGS_FILE}"
+fi
+
+if [ "${MANGOHUD}" = "1" ] && command -v mangohud >/dev/null 2>&1; then
+	if [ "${GAMEMODE}" = "1" ] && command -v gamemoderun >/dev/null 2>&1; then
 		exec gamemoderun mangohud "$@"
 	fi
 	exec mangohud "$@"
 fi
 
-if command -v gamemoderun >/dev/null 2>&1; then
+if [ "${GAMEMODE}" = "1" ] && command -v gamemoderun >/dev/null 2>&1; then
 	exec gamemoderun "$@"
 fi
 

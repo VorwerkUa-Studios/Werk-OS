@@ -15,6 +15,12 @@ picom -b --vsync >/dev/null 2>&1 &
 
 /usr/libexec/polkit-mate-authentication-agent-1 >/dev/null 2>&1 &
 
+nm-applet --indicator >/dev/null 2>&1 &
+blueman-applet >/dev/null 2>&1 &
+
 pipewire >/dev/null 2>&1 &
 pipewire-pulse >/dev/null 2>&1 &
 wireplumber >/dev/null 2>&1 &
+
+# Restore the user's selected power profile for this desktop session.
+werkos-control-session &

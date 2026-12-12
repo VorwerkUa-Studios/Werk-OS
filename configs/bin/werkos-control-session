@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+
+SETTINGS_FILE="${XDG_CONFIG_HOME:-${HOME}/.config}/werkos/control.conf"
+POWER_PROFILE="balanced"
+if [ -r "${SETTINGS_FILE}" ]; then
+	while IFS='=' read -r key value; do
+		if [ "${key}" = "POWER_PROFILE" ] \
+			&& { [ "${value}" = "balanced" ] || [ "${value}" = "performance" ] \
+				|| [ "${value}" = "power-saver" ]; }; then
+			POWER_PROFILE="${value}"
+		fi
+	done < "${SETTINGS_FILE}"
+fi
+
+if ! command -v powerprofilesctl >/dev/null 2>&1; then
+	echo "ERROR: powerprofilesctl is not installed." >&2
+	exit 1
+fi
+
+powerprofilesctl set "${POWER_PROFILE}"

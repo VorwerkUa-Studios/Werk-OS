@@ -15,10 +15,17 @@ mako >/dev/null 2>&1 &
 # Polkit authentication agent
 /usr/libexec/polkit-mate-authentication-agent-1 >/dev/null 2>&1 &
 
+# Tray controls for NetworkManager and Bluetooth.
+nm-applet --indicator >/dev/null 2>&1 &
+blueman-applet >/dev/null 2>&1 &
+
 # Audio (PipeWire + WirePlumber)
 pipewire >/dev/null 2>&1 &
 pipewire-pulse >/dev/null 2>&1 &
 wireplumber >/dev/null 2>&1 &
+
+# Restore the user's selected power profile for this desktop session.
+werkos-control-session &
 
 # Idle screen lock (15 minutes)
 swayidle -w \

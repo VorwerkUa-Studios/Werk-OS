@@ -2,6 +2,7 @@
 pkgname=werkos-configs
 version=0.2.0
 revision=1
+make_dirs="/var/cache/dnscrypt-proxy 0755 root root"
 short_desc="WerkOS system tuning, security policies, ZRAM/scx runit services, and Windows-style amber theme"
 maintainer="VorwerkUa-Studios <vorwerkua@ukr.net>"
 license="MIT"

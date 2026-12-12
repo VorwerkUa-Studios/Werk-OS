@@ -19,14 +19,19 @@ if [ ! -d "${VOID_PKGS_DIR}/.git" ]; then
 	git clone --depth=1 https://github.com/void-linux/void-packages.git "${VOID_PKGS_DIR}"
 fi
 
-if [ ! -f "${VOID_PKGS_DIR}/etc/conf" ]; then
-	cat > "${VOID_PKGS_DIR}/etc/conf" <<'EOF'
-XBPS_ALLOW_RESTRICTED=yes
-XBPS_CHROOT_CMD=uchroot
-EOF
+touch "${VOID_PKGS_DIR}/etc/conf"
+if grep -q '^XBPS_ALLOW_RESTRICTED=' "${VOID_PKGS_DIR}/etc/conf"; then
+	sed -i 's/^XBPS_ALLOW_RESTRICTED=.*/XBPS_ALLOW_RESTRICTED=yes/' "${VOID_PKGS_DIR}/etc/conf"
+else
+	printf '%s\n' 'XBPS_ALLOW_RESTRICTED=yes' >> "${VOID_PKGS_DIR}/etc/conf"
+fi
+if grep -q '^XBPS_CHROOT_CMD=' "${VOID_PKGS_DIR}/etc/conf"; then
+	sed -i 's/^XBPS_CHROOT_CMD=.*/XBPS_CHROOT_CMD=uchroot/' "${VOID_PKGS_DIR}/etc/conf"
+else
+	printf '%s\n' 'XBPS_CHROOT_CMD=uchroot' >> "${VOID_PKGS_DIR}/etc/conf"
 fi
 
-if [ ! -d "${VOID_PKGS_DIR}/masterdir" ] && [ ! -e "${VOID_PKGS_DIR}/masterdir/.xbps-chroot-ready" ]; then
+if [ ! -e "${VOID_PKGS_DIR}/masterdir/.xbps-chroot-ready" ]; then
 	echo "==> Bootstrapping xbps-src binary-bootstrap..."
 	(cd "${VOID_PKGS_DIR}" && ./xbps-src -A "${ARCH}" binary-bootstrap)
 fi
@@ -44,6 +49,13 @@ mkdir -p "${VOID_PKGS_DIR}/srcpkgs/werkos-configs/files/branding"
 cp -a "${ROOT_DIR}/configs/." "${VOID_PKGS_DIR}/srcpkgs/werkos-configs/files/"
 cp -a "${ROOT_DIR}/assets/branding/." "${VOID_PKGS_DIR}/srcpkgs/werkos-configs/files/branding/"
 
+CONTROL_FILES="${VOID_PKGS_DIR}/srcpkgs/werkos-control/files"
+mkdir -p "${CONTROL_FILES}"
+cp -a "${ROOT_DIR}/configs/bin/werkos-control" "${CONTROL_FILES}/"
+cp -a "${ROOT_DIR}/configs/bin/werkos-control-session" "${CONTROL_FILES}/"
+cp -a "${ROOT_DIR}/configs/bin/werkos-control-system" "${CONTROL_FILES}/"
+cp -a "${ROOT_DIR}/configs/desktop/applications/werkos-control.desktop" "${CONTROL_FILES}/"
+
 # Inherit Void's latest x86_64-dotconfig so all GPU, Wi-Fi, and storage drivers are enabled
 VOID_DOTCFG="$(find "${VOID_PKGS_DIR}/srcpkgs" -maxdepth 3 -path '*/linux*/files/x86_64-dotconfig' | sort -V | tail -n1 || true)"
 if [ -n "${VOID_DOTCFG}" ] && [ -f "${VOID_DOTCFG}" ]; then
@@ -55,6 +67,7 @@ PACKAGES=(
 	"werkos-configs"
 	"werkos-base"
 	"werkos-security"
+	"werkos-control"
 	"werkos-desktop"
 	"scx-scheds"
 	"werkos-gaming"

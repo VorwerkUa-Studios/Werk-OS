@@ -1,0 +1,22 @@
+# Template file for 'werkos-control'
+pkgname=werkos-control
+version=0.1.0
+revision=1
+short_desc="WerkOS graphical control center for gaming, privacy, and system settings"
+maintainer="VorwerkUa-Studios <vorwerkua@ukr.net>"
+license="MIT"
+homepage="https://github.com/VorwerkUa-Studios/WerkOS"
+depends="
+ werkos-base>=0.1.0_1
+ gtk+3
+ python3-gobject
+ polkit
+ foot
+"
+
+do_install() {
+	vbin "${FILESDIR}/werkos-control"
+	vbin "${FILESDIR}/werkos-control-session"
+	vinstall "${FILESDIR}/werkos-control-system" 755 usr/libexec
+	vinstall "${FILESDIR}/werkos-control.desktop" 644 usr/share/applications
+}

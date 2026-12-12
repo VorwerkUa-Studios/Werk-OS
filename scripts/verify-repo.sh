@@ -30,10 +30,18 @@ for shscript in \
 	"${ROOT_DIR}/configs/bin/werkos-snapshot" \
 	"${ROOT_DIR}/configs/bin/werkos-update" \
 	"${ROOT_DIR}/configs/bin/werkos-game" \
+	"${ROOT_DIR}/configs/bin/werkos-control-session" \
 	"${ROOT_DIR}/configs/desktop/labwc/autostart" \
 	"${ROOT_DIR}/configs/desktop/openbox/autostart"; do
 	sh -n "${shscript}"
 done
+
+echo "==> Checking WerkOS Python utilities..."
+python3 -c 'import ast,sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' \
+	"${ROOT_DIR}/configs/bin/werkos-control"
+python3 -c 'import ast,sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' \
+	"${ROOT_DIR}/configs/bin/werkos-control-system"
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s "${ROOT_DIR}/tests" -p 'test_*.py'
 
 echo "==> Checking xbps-src templates (xbps-src sources templates in bash)..."
 for tmpl in "${ROOT_DIR}"/overlay/srcpkgs/*/template; do
@@ -59,7 +67,8 @@ if command -v shellcheck >/dev/null 2>&1; then
 		"${ROOT_DIR}/configs/sbctl/99-werkos-sbctl" \
 		"${ROOT_DIR}/configs/bin/werkos-snapshot" \
 		"${ROOT_DIR}/configs/bin/werkos-update" \
-		"${ROOT_DIR}/configs/bin/werkos-game"
+		"${ROOT_DIR}/configs/bin/werkos-game" \
+		"${ROOT_DIR}/configs/bin/werkos-control-session"
 fi
 
 if command -v xmllint >/dev/null 2>&1; then

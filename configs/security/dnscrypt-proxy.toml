@@ -16,5 +16,22 @@ cache_max_ttl = 86400
 cache_neg_min_ttl = 60
 cache_neg_max_ttl = 600
 
-# Prefer Quad9 & Mullvad no-log DNS resolvers
-server_names = ['quad9-doh-ip4-port443-nofilter-ecs', 'mullvad-doh', 'cloudflare']
+# Quad9's non-filtering DoH resolver: DNSSEC, no ECS, and no client-IP logging.
+# Resolver names are maintained in the signed public-resolvers list below.
+server_names = ['quad9-doh-ip4-port443-nofilter-pri']
+
+# Bootstrap is only used to fetch/refresh signed resolver metadata.
+bootstrap_resolvers = ['9.9.9.9:53', '149.112.112.112:53']
+ignore_system_dns = true
+
+[sources]
+
+[sources.public-resolvers]
+urls = [
+    'https://raw.githubusercontent.com/DNSCrypt/dnscrypt-resolvers/master/v3/public-resolvers.md',
+    'https://download.dnscrypt.info/resolvers-list/v3/public-resolvers.md',
+    'https://cdn.jsdelivr.net/gh/DNSCrypt/dnscrypt-resolvers@master/v3/public-resolvers.md'
+]
+cache_file = '/var/cache/dnscrypt-proxy/public-resolvers.md'
+minisign_key = 'U0zhu61xblqoK2a1r2tjANyXlfw0R8D1n7ab3K3QIEjwnLgO2rvlBDCh'
+refresh_delay = 73

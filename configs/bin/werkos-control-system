@@ -1,0 +1,325 @@
+#!/usr/bin/env python3
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+
+SERVICES = {
+    "scx": "werkos-scx",
+    "firewall": "nftables",
+    "dnscrypt": "dnscrypt-proxy",
+}
+STATE_FILE = Path("/etc/werkos/control.conf")
+NETWORKMANAGER_CONFIG = Path("/etc/NetworkManager/conf.d/10-werkos-privacy.conf")
+RESOLV_CONF = Path("/etc/resolv.conf")
+GRUB_DEFAULT = Path("/etc/default/grub")
+
+
+def run(command, check=True, timeout=20):
+    result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
+    if check and result.returncode:
+        message = result.stderr.strip() or result.stdout.strip()
+        raise RuntimeError(message or f"Command failed: {command[0]}")
+    return result
+
+
+def atomic_write(path, content, mode=0o644):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary_path = tempfile.mkstemp(dir=path.parent, prefix=".werkos-control-")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as output:
+            os.fchmod(output.fileno(), mode)
+            output.write(content)
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(temporary_path, path)
+    except Exception:
+        try:
+            os.unlink(temporary_path)
+        except FileNotFoundError:
+            pass
+        raise
+
+
+def atomic_symlink(path, target):
+    temporary_path = path.with_name(f".{path.name}.werkos-control")
+    if temporary_path.exists() or temporary_path.is_symlink():
+        temporary_path.unlink()
+    temporary_path.symlink_to(target)
+    os.replace(temporary_path, path)
+
+
+def set_service(name, enabled):
+    service_dir = Path("/etc/sv") / name
+    active_link = Path("/var/service") / name
+    if not service_dir.is_dir():
+        raise RuntimeError(f"Service is not installed: {name}")
+
+    if enabled:
+        if active_link.is_symlink() and active_link.resolve() == service_dir.resolve():
+            run(["sv", "up", str(active_link)])
+            return
+        if active_link.exists() or active_link.is_symlink():
+            raise RuntimeError(f"Unexpected runit service entry: {active_link}")
+        if name == "nftables":
+            run(["nft", "delete", "table", "inet", "werkos_filter"], check=False)
+        active_link.symlink_to(service_dir)
+        try:
+            run(["sv", "up", str(active_link)])
+        except Exception:
+            if active_link.is_symlink():
+                active_link.unlink()
+            raise
+    elif active_link.is_symlink():
+        run(["sv", "down", str(active_link)])
+        active_link.unlink()
+    elif active_link.exists():
+        raise RuntimeError(f"Refusing to remove non-symlink service entry: {active_link}")
+
+    if name == "nftables" and not enabled:
+        run(["nft", "delete", "table", "inet", "werkos_filter"], check=False)
+
+
+def set_apparmor(enabled):
+    original = GRUB_DEFAULT.read_text(encoding="utf-8")
+    lines = original.splitlines(keepends=True)
+    for index, line in enumerate(lines):
+        match = re.match(r"^(\s*GRUB_CMDLINE_LINUX_DEFAULT\s*=\s*)(.*?)(\s*(?:#.*)?\r?\n?)$", line)
+        if not match:
+            continue
+
+        shell_value = shlex.split(match.group(2))
+        if len(shell_value) > 1:
+            raise RuntimeError("GRUB_CMDLINE_LINUX_DEFAULT must be a single shell value.")
+        tokens = shlex.split(shell_value[0]) if shell_value else []
+        tokens = [token for token in tokens if not token.startswith("apparmor=")]
+        tokens = [token for token in tokens if token != "security=apparmor"]
+        lsm_tokens = [token for token in tokens if token.startswith("lsm=")]
+        tokens = [token for token in tokens if not token.startswith("lsm=")]
+        lsm = []
+        for token in lsm_tokens:
+            lsm.extend(name for name in token[4:].split(",") if name and name != "apparmor")
+
+        if enabled:
+            tokens.extend(("apparmor=1", "security=apparmor"))
+            if lsm_tokens:
+                if "apparmor" not in lsm:
+                    if "bpf" in lsm:
+                        lsm.insert(lsm.index("bpf"), "apparmor")
+                    else:
+                        lsm.append("apparmor")
+                tokens.append(f"lsm={','.join(lsm)}")
+        else:
+            if lsm:
+                tokens.append(f"lsm={','.join(lsm)}")
+            tokens.append("apparmor=0")
+
+        suffix = match.group(3)
+        lines[index] = f'{match.group(1)}{shlex.quote(" ".join(tokens))}{suffix}'
+        break
+    else:
+        raise RuntimeError("Could not locate GRUB_CMDLINE_LINUX_DEFAULT.")
+
+    updated = "".join(lines)
+    atomic_write(GRUB_DEFAULT, updated)
+    try:
+        run(["grub-mkconfig", "-o", "/boot/grub/grub.cfg"], timeout=90)
+        if Path("/sys/kernel/security/apparmor").is_dir():
+            parser = shutil.which("apparmor_parser")
+            if not parser:
+                raise RuntimeError("apparmor_parser is unavailable.")
+            operation = "-r" if enabled else "-R"
+            run([parser, operation, "--", "/etc/apparmor.d"], timeout=90)
+        set_state_setting("APPARMOR_ENABLED", "1" if enabled else "0")
+    except Exception:
+        atomic_write(GRUB_DEFAULT, original)
+        run(["grub-mkconfig", "-o", "/boot/grub/grub.cfg"], check=False, timeout=90)
+        raise
+
+
+def read_state_settings():
+    settings = {}
+    if STATE_FILE.exists():
+        for line in STATE_FILE.read_text(encoding="utf-8").splitlines():
+            key, separator, value = line.partition("=")
+            if separator:
+                settings[key] = value
+    return settings
+
+
+def set_state_setting(key, value):
+    settings = read_state_settings()
+    settings[key] = value
+    atomic_write(
+        STATE_FILE,
+        "".join(f"{name}={item}\n" for name, item in sorted(settings.items())),
+    )
+
+
+def set_dnscrypt(enabled):
+    current = NETWORKMANAGER_CONFIG.read_text(encoding="utf-8")
+    if "dns=none" in current:
+        old_dns_setting = "dns=none"
+    elif "dns=default" in current:
+        old_dns_setting = "dns=default"
+    else:
+        raise RuntimeError("Could not locate the NetworkManager DNS setting.")
+    new_dns_setting = "dns=none" if enabled else "dns=default"
+    old_resolv_is_link = RESOLV_CONF.is_symlink()
+    old_resolv_target = os.readlink(RESOLV_CONF) if old_resolv_is_link else None
+    old_resolv_content = (
+        RESOLV_CONF.read_text(encoding="utf-8")
+        if RESOLV_CONF.exists() and not old_resolv_is_link
+        else None
+    )
+    old_service_enabled = Path("/var/service/dnscrypt-proxy").is_symlink()
+    try:
+        if enabled:
+            set_service("dnscrypt-proxy", True)
+            atomic_write(
+                NETWORKMANAGER_CONFIG,
+                current.replace(old_dns_setting, new_dns_setting, 1),
+            )
+            if RESOLV_CONF.exists() or RESOLV_CONF.is_symlink():
+                RESOLV_CONF.unlink()
+            atomic_write(
+                RESOLV_CONF,
+                "nameserver 127.0.0.1\nnameserver ::1\noptions edns0 trust-ad\n",
+            )
+        else:
+            atomic_write(
+                NETWORKMANAGER_CONFIG,
+                current.replace(old_dns_setting, new_dns_setting, 1),
+            )
+            atomic_symlink(RESOLV_CONF, "/run/NetworkManager/resolv.conf")
+
+        run(["sv", "restart", "/var/service/NetworkManager"])
+        if not enabled:
+            target = Path("/run/NetworkManager/resolv.conf")
+            for _ in range(20):
+                if target.is_file() and target.stat().st_size:
+                    break
+                time.sleep(0.25)
+            else:
+                raise RuntimeError("NetworkManager did not create its DNS resolver file.")
+            set_service("dnscrypt-proxy", False)
+    except Exception:
+        atomic_write(NETWORKMANAGER_CONFIG, current)
+        if RESOLV_CONF.exists() or RESOLV_CONF.is_symlink():
+            RESOLV_CONF.unlink()
+        if old_resolv_is_link:
+            atomic_symlink(RESOLV_CONF, old_resolv_target)
+        elif old_resolv_content is not None:
+            atomic_write(RESOLV_CONF, old_resolv_content)
+        if old_service_enabled:
+            set_service("dnscrypt-proxy", True)
+        else:
+            set_service("dnscrypt-proxy", False)
+        run(["sv", "restart", "/var/service/NetworkManager"], check=False)
+        raise
+
+
+def set_mac_randomization(enabled):
+    original = NETWORKMANAGER_CONFIG.read_text(encoding="utf-8")
+    current = original
+    old_values = (
+        "wifi.cloned-mac-address=stable",
+        "wifi.cloned-mac-address=random",
+        "wifi.cloned-mac-address=permanent",
+    )
+    new = "wifi.cloned-mac-address=random" if enabled else "wifi.cloned-mac-address=permanent"
+    if not any(value in current for value in old_values):
+        raise RuntimeError("Could not locate the WerkOS Wi-Fi MAC setting.")
+    for value in old_values:
+        current = current.replace(value, new)
+    atomic_write(NETWORKMANAGER_CONFIG, current)
+    try:
+        run(["sv", "restart", "/var/service/NetworkManager"])
+    except (OSError, RuntimeError, subprocess.TimeoutExpired):
+        atomic_write(NETWORKMANAGER_CONFIG, original)
+        run(["sv", "restart", "/var/service/NetworkManager"], check=False)
+        raise
+
+
+def set_hardening(enabled):
+    override = Path("/etc/sysctl.d/zz-werkos-control.conf")
+    existed = override.exists()
+    original = override.read_text(encoding="utf-8") if existed else None
+    if enabled:
+        override.unlink(missing_ok=True)
+    else:
+        atomic_write(
+            override,
+            "kernel.kptr_restrict=0\n"
+            "kernel.dmesg_restrict=0\n"
+            "kernel.yama.ptrace_scope=0\n"
+            "kernel.unprivileged_bpf_disabled=0\n"
+            "net.core.bpf_jit_harden=0\n",
+        )
+    try:
+        run(["sysctl", "--system"])
+    except (OSError, RuntimeError, subprocess.TimeoutExpired):
+        if existed:
+            atomic_write(override, original)
+        else:
+            override.unlink(missing_ok=True)
+        run(["sysctl", "--system"], check=False)
+        raise
+
+
+def set_core_dumps(enabled):
+    override = Path("/etc/security/limits.d/zz-werkos-control.conf")
+    value = "unlimited" if enabled else "0"
+    atomic_write(
+        override,
+        f"* soft core {value}\n"
+        f"* hard core {value}\n",
+    )
+
+
+def set_snapshot_before_update(enabled):
+    set_state_setting("SNAPSHOT_BEFORE_UPDATE", "1" if enabled else "0")
+
+
+def main():
+    if os.geteuid() != 0:
+        print("This command must be run through pkexec.", file=sys.stderr)
+        return 1
+    if len(sys.argv) != 3 or sys.argv[1] != "set":
+        print("Usage: werkos-control-system set KEY=VALUE", file=sys.stderr)
+        return 2
+
+    key, value = sys.argv[2].split("=", 1) if "=" in sys.argv[2] else (sys.argv[2], "")
+    if key in SERVICES and value in {"0", "1"}:
+        if key == "dnscrypt":
+            set_dnscrypt(value == "1")
+        else:
+            set_service(SERVICES[key], value == "1")
+    elif key == "apparmor" and value in {"0", "1"}:
+        set_apparmor(value == "1")
+    elif key == "mac_randomization" and value in {"0", "1"}:
+        set_mac_randomization(value == "1")
+    elif key == "hardening" and value in {"0", "1"}:
+        set_hardening(value == "1")
+    elif key == "core_dumps" and value in {"0", "1"}:
+        set_core_dumps(value == "1")
+    elif key == "snapshot_before_update" and value in {"0", "1"}:
+        set_snapshot_before_update(value == "1")
+    else:
+        print("Unsupported WerkOS setting.", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
+        print(f"WerkOS Control Center: {error}", file=sys.stderr)
+        raise SystemExit(1)

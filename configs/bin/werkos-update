@@ -7,10 +7,25 @@ if [ "$(id -u)" -ne 0 ]; then
 	exit 1
 fi
 
-if command -v werkos-snapshot >/dev/null 2>&1 && mountpoint -q /.snapshots 2>/dev/null; then
+SNAPSHOT_BEFORE_UPDATE=1
+CONTROL_SETTINGS="/etc/werkos/control.conf"
+if [ -r "${CONTROL_SETTINGS}" ]; then
+	while IFS='=' read -r key value; do
+		if [ "${key}" = "SNAPSHOT_BEFORE_UPDATE" ] \
+			&& { [ "${value}" = "0" ] || [ "${value}" = "1" ]; }; then
+			SNAPSHOT_BEFORE_UPDATE="${value}"
+		fi
+	done < "${CONTROL_SETTINGS}"
+fi
+
+if [ "${SNAPSHOT_BEFORE_UPDATE}" = "1" ] \
+	&& command -v werkos-snapshot >/dev/null 2>&1 \
+	&& mountpoint -q /.snapshots 2>/dev/null; then
 	echo "==> Taking pre-update Btrfs snapshot..."
 	werkos-snapshot create "pre-update"
-	werkos-snapshot prune 10 || true
+	if ! werkos-snapshot prune 10; then
+		echo "WARNING: Could not prune old snapshots; the system update will continue." >&2
+	fi
 fi
 
 echo "==> Updating WerkOS via XBPS..."

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=WerkOS Control Center
+Name[uk]=Центр керування WerkOS
+Comment=Game, privacy, security, and system settings
+Comment[uk]=Ігри, приватність, захист і системні налаштування
+Exec=werkos-control
+Icon=werkos-logo
+Terminal=false
+Categories=Settings;System;
+StartupNotify=true
