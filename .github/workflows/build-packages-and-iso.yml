@@ -28,7 +28,8 @@ jobs:
         run: |
           xbps-install -Syu
           xbps-install -Sy git curl bash xz xorriso squashfs-tools lz4 dosfstools mtools grub grub-x86_64-efi python3 sudo
-          id builder >/dev/null 2>&1 || useradd -m -G wheel builder
+          id builder >/dev/null 2>&1 || useradd -m builder
+          usermod -aG wheel,xbuilder builder
 
       - name: Checkout WerkOS
         uses: actions/checkout@v4
