@@ -36,6 +36,11 @@ mkdir -p "${LIVE_INCLUDE}/usr/local/sbin"
 cp -a "${ROOT_DIR}/iso/overlay-include/." "${LIVE_INCLUDE}/"
 mkdir -p "${LIVE_INCLUDE}/etc/greetd"
 cp -a "${ROOT_DIR}/configs/greetd/config.toml" "${LIVE_INCLUDE}/etc/greetd/config.toml"
+mkdir -p "${LIVE_INCLUDE}/etc/dnscrypt-proxy"
+cp -a "${ROOT_DIR}/configs/security/dnscrypt-proxy.toml" \
+	"${LIVE_INCLUDE}/etc/dnscrypt-proxy/dnscrypt-proxy.toml"
+cp -a "${ROOT_DIR}/configs/desktop/gamemode/gamemode.ini" \
+	"${LIVE_INCLUDE}/etc/gamemode.ini"
 cp -a "${ROOT_DIR}/installer/werkos-install.sh" "${LIVE_INCLUDE}/usr/local/sbin/werkos-install"
 chmod 755 "${LIVE_INCLUDE}/usr/local/sbin/werkos-install"
 

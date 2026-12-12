@@ -1,7 +1,7 @@
 # Template file for 'werkos-configs'
 pkgname=werkos-configs
 version=0.2.0
-revision=2
+revision=3
 make_dirs="/var/cache/dnscrypt-proxy 0755 root root"
 short_desc="WerkOS system tuning, security policies, ZRAM/scx runit services, and Windows-style amber theme"
 maintainer="VorwerkUa-Studios <vorwerkua@ukr.net>"
@@ -10,13 +10,11 @@ homepage="https://github.com/VorwerkUa-Studios/WerkOS"
 conf_files="
  /etc/modules-load.d/werkos.conf
  /etc/nftables.conf
- /etc/dnscrypt-proxy/dnscrypt-proxy.toml
  /etc/NetworkManager/conf.d/10-werkos-privacy.conf
  /etc/resolv.conf
  /etc/security/limits.d/99-werkos-nocore.conf
  /etc/default/earlyoom
  /etc/pipewire/pipewire.conf.d/99-werkos-lowlatency.conf
- /etc/gamemode.ini
  /etc/conf.d/werkos-scx
 "
 
@@ -38,14 +36,11 @@ do_install() {
 	vinstall "${FILESDIR}/security/resolv.conf" 644 etc
 	vinstall "${FILESDIR}/security/99-werkos-nocore.conf" 644 etc/security/limits.d
 	vinstall "${FILESDIR}/security/earlyoom.default" 644 etc/default earlyoom
-	vinstall "${FILESDIR}/security/dnscrypt-proxy.toml" 644 etc/dnscrypt-proxy
 	vinstall "${FILESDIR}/security/apparmor-kernel-params.txt" 644 usr/share/doc/werkos
 	vinstall "${FILESDIR}/sbctl/99-werkos-sbctl" 755 etc/kernel.d/post-install
 
 	# Audio & gaming configs
 	vinstall "${FILESDIR}/pipewire/99-werkos-lowlatency.conf" 644 etc/pipewire/pipewire.conf.d
-	vinstall "${FILESDIR}/desktop/gamemode/gamemode.ini" 644 etc
-
 	# Utility scripts
 	vinstall "${FILESDIR}/bin/werkos-snapshot" 755 usr/bin
 	vinstall "${FILESDIR}/bin/werkos-update" 755 usr/bin
