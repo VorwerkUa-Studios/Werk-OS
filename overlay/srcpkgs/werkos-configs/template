@@ -1,7 +1,7 @@
 # Template file for 'werkos-configs'
 pkgname=werkos-configs
 version=0.2.0
-revision=1
+revision=2
 make_dirs="/var/cache/dnscrypt-proxy 0755 root root"
 short_desc="WerkOS system tuning, security policies, ZRAM/scx runit services, and Windows-style amber theme"
 maintainer="VorwerkUa-Studios <vorwerkua@ukr.net>"
@@ -18,7 +18,6 @@ conf_files="
  /etc/pipewire/pipewire.conf.d/99-werkos-lowlatency.conf
  /etc/gamemode.ini
  /etc/conf.d/werkos-scx
- /etc/greetd/config.toml
 "
 
 do_install() {
@@ -51,9 +50,7 @@ do_install() {
 	vinstall "${FILESDIR}/bin/werkos-snapshot" 755 usr/bin
 	vinstall "${FILESDIR}/bin/werkos-update" 755 usr/bin
 	vinstall "${FILESDIR}/bin/werkos-game" 755 usr/bin
-
-	# Display manager (tuigreet with Wayland + X11 fallback session picker)
-	vinstall "${FILESDIR}/greetd/config.toml" 644 etc/greetd
+	vinstall "${FILESDIR}/bin/werkos-secureboot" 755 usr/bin
 
 	# Runit services (ZRAM + sched_ext)
 	vinstall "${FILESDIR}/runit/werkos-zram/run" 755 etc/sv/werkos-zram

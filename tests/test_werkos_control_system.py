@@ -60,6 +60,54 @@ class AppArmorBootSettingTests(unittest.TestCase):
 
             self.assertEqual(successful_command.call_count, 2)
 
+    def test_uefi_toggles_rebuild_uki_with_updated_embedded_command_line(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            dracut_hook = root / "dracut-uefi-hook"
+            grub_default = root / "grub"
+            state_file = root / "control.conf"
+            dracut_hook.write_text(
+                'KERNEL_CMDLINE="rd.luks.uuid=test '
+                "lsm=landlock,lockdown,yama,integrity,apparmor,bpf "
+                'apparmor=1 security=apparmor quiet"\n',
+                encoding="utf-8",
+            )
+            grub_default.write_text("GRUB_CMDLINE_LINUX_DEFAULT=quiet\n", encoding="utf-8")
+            HELPER.DRACUT_UEFI_HOOK = dracut_hook
+            HELPER.GRUB_DEFAULT = grub_default
+            HELPER.STATE_FILE = state_file
+            successful_command = mock.Mock(return_value=SimpleNamespace(returncode=0))
+            original_is_dir = Path.is_dir
+            is_dir = lambda path: False if str(path) == "/sys/kernel/security/apparmor" else original_is_dir(path)
+
+            with (
+                mock.patch.object(HELPER, "run", successful_command),
+                mock.patch.object(Path, "is_dir", autospec=True, side_effect=is_dir),
+                mock.patch.object(HELPER.os, "fchmod", create=True),
+            ):
+                HELPER.set_apparmor(False)
+                disabled_value = dracut_hook.read_text(encoding="utf-8").split("=", 1)[1]
+                disabled_tokens = shlex.split(shlex.split(disabled_value)[0])
+                self.assertIn("apparmor=0", disabled_tokens)
+                self.assertNotIn("security=apparmor", disabled_tokens)
+                self.assertIn("lsm=landlock,lockdown,yama,integrity,bpf", disabled_tokens)
+
+                HELPER.set_apparmor(True)
+                enabled_value = dracut_hook.read_text(encoding="utf-8").split("=", 1)[1]
+                enabled_tokens = shlex.split(shlex.split(enabled_value)[0])
+                self.assertIn("apparmor=1", enabled_tokens)
+                self.assertIn("security=apparmor", enabled_tokens)
+                self.assertIn("lsm=landlock,lockdown,yama,integrity,apparmor,bpf", enabled_tokens)
+
+            self.assertEqual(
+                successful_command.call_args_list,
+                [
+                    mock.call(["xbps-reconfigure", "-fa"], timeout=240),
+                    mock.call(["xbps-reconfigure", "-fa"], timeout=240),
+                ],
+            )
+            self.assertEqual(grub_default.read_text(encoding="utf-8"), "GRUB_CMDLINE_LINUX_DEFAULT=quiet\n")
+
 
 class ControlConfigTests(unittest.TestCase):
     def test_dnscrypt_uses_signed_resolver_source_and_top_level_settings(self):

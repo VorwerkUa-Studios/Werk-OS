@@ -1,7 +1,7 @@
 # Template file for 'werkos-control'
 pkgname=werkos-control
 version=0.1.0
-revision=1
+revision=2
 short_desc="WerkOS graphical control center for gaming, privacy, and system settings"
 maintainer="VorwerkUa-Studios <vorwerkua@ukr.net>"
 license="MIT"

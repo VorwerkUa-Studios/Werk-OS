@@ -30,6 +30,7 @@ for shscript in \
 	"${ROOT_DIR}/configs/bin/werkos-snapshot" \
 	"${ROOT_DIR}/configs/bin/werkos-update" \
 	"${ROOT_DIR}/configs/bin/werkos-game" \
+	"${ROOT_DIR}/configs/bin/werkos-secureboot" \
 	"${ROOT_DIR}/configs/bin/werkos-control-session" \
 	"${ROOT_DIR}/configs/desktop/labwc/autostart" \
 	"${ROOT_DIR}/configs/desktop/openbox/autostart"; do
@@ -68,6 +69,7 @@ if command -v shellcheck >/dev/null 2>&1; then
 		"${ROOT_DIR}/configs/bin/werkos-snapshot" \
 		"${ROOT_DIR}/configs/bin/werkos-update" \
 		"${ROOT_DIR}/configs/bin/werkos-game" \
+		"${ROOT_DIR}/configs/bin/werkos-secureboot" \
 		"${ROOT_DIR}/configs/bin/werkos-control-session"
 fi
 

@@ -30,7 +30,7 @@
 | **Кастомне ядро** | Linux **7.3.8** з `kernel.org` без сторонніх патчів, із вибраними WerkOS опціями: `PREEMPT_LAZY`, `1000 Hz`, `ntsync`, `sched_ext` (`scx_lavd`), `MGLRU` і модулем BBR. Можна зібрати ISO зі стандартним ядром Void. |
 | **Ігровий стек** | `Gamescope`, `GameMode`, `MangoHud`, `Vulkan/Mesa`, `multilib`, опційний низьколатентний PipeWire, `ZRAM (zstd)` та правила I/O scheduler для поширених NVMe/SATA пристроїв. Приріст FPS не заявляється без вимірювань на конкретному обладнанні. |
 | **Шифрування та приватність** | Повне шифрування диска **LUKS2 (Argon2id)**, `Btrfs (zstd:3)` зі знімками (`werkos-snapshot`) і `@games (nodatacow)`, `nftables`, `dnscrypt-proxy`, рандомізація Wi-Fi MAC, `AppArmor + Landlock`, без core dumps. |
-| **Універсальність заліза** | Сумісність зі старими й новими CPU (`x86_64` + автовибір шифру AES-NI / Adiantum), підтримка BIOS і UEFI, опціональний Secure Boot (`sbctl`), `earlyoom` від зависань. |
+| **Універсальність заліза** | Сумісність зі старими й новими CPU (`x86_64` + автовибір шифру AES-NI / Adiantum), BIOS із GRUB та UEFI із systemd-boot і підписаними UKI; UEFI dual boot не стискає Windows-розділи й не форматує ESP. |
 | **Легкий інтерфейс** | **Labwc (Wayland)** із підтримкою VRR/tearing + резервна сесія **Openbox (X11)** для старих GPU NVIDIA. Нижня панель у стилі Windows із кнопкою «Пуск», відкритими вікнами та треєм. |
 
 ---
@@ -48,6 +48,25 @@
 - **Пам'ять без витоку секретів:** замість дискового swap використовується стиснутий **ZRAM** у RAM, а збереження дампів пам'яті (`core dumps`) вимкнено.
 - **Мережева приватність:** фаєрвол `nftables` блокує вхідний трафік за замовчуванням, а звичайні DNS-запити проходять через DNSCrypt/Quad9 без EDNS Client Subnet. Bootstrap-запити для оновлення підписаного списку резолверів використовують звичайний DNS; DNSCrypt не приховує публічну IP-адресу. `NetworkManager` рандомізує Wi-Fi MAC і не виконує фонові connectivity-перевірки.
 - **Оновлення та відновлення:** `sudo werkos-update` створює Btrfs-знімки root і home перед оновленням. Поки немає опублікованого підписаного віддаленого XBPS-репозиторію WerkOS, ця команда оновлює пакети з налаштованих Void-репозиторіїв; свіжі версії власних пакетів WerkOS доставляються новою збіркою ISO.
+
+### Secure Boot і dual boot (UEFI)
+- UEFI-встановлення використовує `systemd-boot` і UKI (`dracut-uefi`): kernel, initramfs і командний рядок об’єднані в EFI-файл. BIOS-встановлення залишається на GRUB.
+- Інсталятор пропонує повне очищення диска або dual boot. Dual boot працює лише в уже наявному нерозподіленому просторі (мінімум 66 GiB): він не стискає NTFS і не форматує ESP. Спочатку звільніть місце засобами Windows або іншої ОС; виберіть ESP, де розміщений її завантажувач. systemd-boot знаходить Windows Boot Manager на спільному ESP.
+- Після інсталяції тримайте Secure Boot вимкненим, доки не підпишете завантажувач і UKI. Не очищайте й не замінюйте firmware keys без резервної копії та способу відновлення. Приклад для системи x86_64:
+
+  ```sh
+  sudo sbctl create-keys
+  sudo sbctl sign -s /boot/efi/EFI/systemd/systemd-bootx64.efi
+  for uki in /boot/EFI/Linux/*.efi; do
+      [ -f "$uki" ] || continue
+      sudo sbctl sign -s "$uki"
+  done
+  sudo sbctl enroll-keys --microsoft --firmware-builtin
+  ```
+
+  `--microsoft` зберігає довіру до стандартних підписаних завантажувачів Windows; `--firmware-builtin` додає ключі, які firmware надає як вбудовані. Це не гарантує збереження довільних OEM, корпоративних чи сторонніх ключів. Перевірте список ключів і процедуру відновлення виробника до enrollment.
+- Якщо встановлено NVIDIA або інші DKMS-модулі: після створення sbctl keys виконайте `sudo werkos-secureboot configure-dkms`, а потім перебудуйте/перевстановіть наявні DKMS-модулі. Нові DKMS-збірки підписуватимуться ключем WerkOS; непідписані модулі можуть бути відхилені ядром під Secure Boot.
+- Secure Boot перевіряє цілісність завантажувача та UKI до запуску ОС; він не шифрує диск, не приховує IP чи особу й сам по собі не підвищує FPS. Після змін firmware keys Windows може перестати завантажуватись, якщо Microsoft keys не включено.
 
 ### Інтерфейс у стилі Windows (`WerkOS-Amber`)
 - **Нижня панель (`Waybar` на Wayland / `tint2` на X11):** кнопка **«Пуск»** із логотипом WerkOS зліва, закріплені термінал і файловий менеджер (`pcmanfm-qt`), панель відкритих вікон, системний трей і годинник справа.

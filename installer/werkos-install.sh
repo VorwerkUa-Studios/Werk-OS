@@ -31,6 +31,32 @@ detect_cipher() {
 	fi
 }
 
+part_path() {
+	local dev="$1"
+	local num="$2"
+	if [[ "${dev}" =~ [0-9]$ ]]; then
+		echo "${dev}p${num}"
+	else
+		echo "${dev}${num}"
+	fi
+}
+
+partition_number_by_name() {
+	local name="$1"
+	parted -m -s "${DISK}" unit MiB print |
+		awk -F: -v wanted="${name}" '$6 == wanted { gsub(/;$/, "", $1); print $1; exit }'
+}
+
+partition_path_by_name() {
+	local number
+	number="$(partition_number_by_name "$1")"
+	if [ -z "${number}" ]; then
+		echo "ERROR: Could not find newly created partition '$1'." >&2
+		exit 1
+	fi
+	part_path "${DISK}" "${number}"
+}
+
 cleanup() {
 	set +e
 	if [ -n "${INSTALL_CONFIG_FILE}" ]; then
@@ -45,12 +71,32 @@ FIRMWARE="$(detect_firmware)"
 CIPHER_SPEC="$(detect_cipher)"
 CIPHER="${CIPHER_SPEC%%:*}"
 KEYSIZE="${CIPHER_SPEC##*:}"
+INSTALL_LAYOUT="full_disk"
+EFI_PART=""
 
 echo "=========================================="
 echo " WerkOS Universal Installer (Void Linux)  "
 echo "=========================================="
 echo "Firmware mode : ${FIRMWARE}"
 echo "LUKS2 cipher  : ${CIPHER} (${KEYSIZE}-bit)"
+if [ "${FIRMWARE}" = "uefi" ]; then
+	echo ""
+	echo "Installation layout:"
+	echo "  1) Erase the entire selected disk"
+	echo "  2) Dual boot using existing unallocated space (no Windows resizing)"
+	read -r -p "Choose layout [1]: " LAYOUT_CHOICE
+	case "${LAYOUT_CHOICE:-1}" in
+		1) INSTALL_LAYOUT="full_disk" ;;
+		2) INSTALL_LAYOUT="dualboot" ;;
+		*)
+			echo "ERROR: Choose 1 or 2." >&2
+			exit 1
+			;;
+	esac
+else
+	echo ""
+	echo "Legacy BIOS mode supports full-disk installation only."
+fi
 echo ""
 echo "Installation source:"
 echo "  1) Offline (from this Live ISO - recommended, fast, no internet needed)"
@@ -74,12 +120,92 @@ if [ "$(lsblk -dnro TYPE "${DISK}")" != "disk" ]; then
 	echo "ERROR: Select a whole disk, not a partition or mapped device." >&2
 	exit 1
 fi
+if [ "${INSTALL_LAYOUT}" = "dualboot" ]; then
+	if ! parted -m -s "${DISK}" print | grep -qi ':gpt:'; then
+		echo "ERROR: Dual boot requires a GPT-partitioned disk." >&2
+		exit 1
+	fi
+
+	echo ""
+	echo "Existing partitions on ${DISK}:"
+	lsblk -prno NAME,SIZE,FSTYPE,PARTTYPE,PARTLABEL "${DISK}"
+	EFI_PARTS=()
+	while read -r partition filesystem parttype; do
+		if [ "${filesystem,,}" = "vfat" ] \
+			&& [ "${parttype,,}" = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b" ]; then
+			EFI_PARTS+=("${partition}")
+		fi
+	done < <(lsblk -nrpo NAME,FSTYPE,PARTTYPE "${DISK}")
+	if [ "${#EFI_PARTS[@]}" -eq 0 ]; then
+		echo "ERROR: No existing FAT EFI System Partition was found on ${DISK}." >&2
+		exit 1
+	fi
+	if [ "${#EFI_PARTS[@]}" -eq 1 ]; then
+		EFI_PART="${EFI_PARTS[0]}"
+	else
+		echo "Select the EFI System Partition to reuse without formatting:"
+		for i in "${!EFI_PARTS[@]}"; do
+			printf "  %d) %s\n" "$((i + 1))" "${EFI_PARTS[$i]}"
+		done
+		read -r -p "EFI partition number: " EFI_SELECTION
+		if ! [[ "${EFI_SELECTION}" =~ ^[0-9]+$ ]] \
+			|| [ "${EFI_SELECTION}" -lt 1 ] \
+			|| [ "${EFI_SELECTION}" -gt "${#EFI_PARTS[@]}" ]; then
+			echo "ERROR: Invalid EFI partition selection." >&2
+			exit 1
+		fi
+		EFI_PART="${EFI_PARTS[$((EFI_SELECTION - 1))]}"
+	fi
+
+	FREE_SPACE_OUTPUT="$(parted -m -s "${DISK}" unit MiB print free)"
+	mapfile -t FREE_RANGES < <(
+		printf '%s\n' "${FREE_SPACE_OUTPUT}" | awk -F: '
+			function mib(value) {
+				gsub(/[^0-9.]/, "", value)
+				return value + 0
+			}
+			tolower($5) ~ /^free/ {
+				start = int(mib($2) + 0.999999)
+				end = int(mib($3))
+				if (end - start >= 66560)
+					printf "%d %d\n", start, end
+			}'
+	)
+	if [ "${#FREE_RANGES[@]}" -eq 0 ]; then
+		echo "ERROR: No unallocated range of at least 66 GiB was found." >&2
+		echo "Create unallocated space without formatting it, then run the installer again." >&2
+		exit 1
+	fi
+	echo ""
+	echo "Available unallocated ranges (WerkOS needs at least 66 GiB):"
+	for i in "${!FREE_RANGES[@]}"; do
+		read -r range_start range_end <<< "${FREE_RANGES[$i]}"
+		printf "  %d) %d-%d MiB (%d MiB)\n" \
+			"$((i + 1))" "${range_start}" "${range_end}" "$((range_end - range_start))"
+	done
+	read -r -p "Choose unallocated range [1]: " FREE_SELECTION
+	FREE_SELECTION="${FREE_SELECTION:-1}"
+	if ! [[ "${FREE_SELECTION}" =~ ^[0-9]+$ ]] \
+		|| [ "${FREE_SELECTION}" -lt 1 ] \
+		|| [ "${FREE_SELECTION}" -gt "${#FREE_RANGES[@]}" ]; then
+		echo "ERROR: Invalid unallocated range selection." >&2
+		exit 1
+	fi
+	read -r DUALBOOT_FREE_START DUALBOOT_FREE_END <<< "${FREE_RANGES[$((FREE_SELECTION - 1))]}"
+	DUALBOOT_BOOT_END="$((DUALBOOT_FREE_START + 1024))"
+fi
 if lsblk -nrpo MOUNTPOINT "${DISK}" | grep -q '[^[:space:]]'; then
 	echo "ERROR: The selected disk or one of its partitions is mounted. Unmount it first." >&2
 	exit 1
 fi
 
-echo "WARNING: ALL DATA ON ${DISK} WILL BE PERMANENTLY ERASED!"
+if [ "${INSTALL_LAYOUT}" = "full_disk" ]; then
+	echo "WARNING: ALL DATA ON ${DISK} WILL BE PERMANENTLY ERASED!"
+else
+	echo "WARNING: Existing partitions, including ${EFI_PART}, will not be formatted."
+	echo "WerkOS will create a 1 GiB boot partition and a LUKS2 root partition"
+	echo "only inside the selected unallocated range. Windows partitions will not be resized."
+fi
 read -r -p "Type YES to continue: " CONFIRM
 if [ "${CONFIRM}" != "YES" ]; then
 	echo "Aborted."
@@ -123,39 +249,44 @@ if [ -z "${USER_PASS}" ]; then
 	exit 1
 fi
 
-# Determine partition naming (nvme0n1p1 vs sda1)
-part_path() {
-	local dev="$1"
-	local num="$2"
-	if [[ "${dev}" =~ [0-9]$ ]]; then
-		echo "${dev}p${num}"
-	else
-		echo "${dev}${num}"
-	fi
-}
-
 echo "==> Partitioning ${DISK} (${FIRMWARE})..."
-wipefs -af "${DISK}"
-parted -s "${DISK}" mklabel gpt
-
-if [ "${FIRMWARE}" = "uefi" ]; then
-	parted -s "${DISK}" mkpart ESP fat32 1MiB 513MiB
-	parted -s "${DISK}" set 1 esp on
-	parted -s "${DISK}" mkpart BOOT ext4 513MiB 1537MiB
-	parted -s "${DISK}" mkpart WERKOS 1537MiB 100%
-	EFI_PART="$(part_path "${DISK}" 1)"
-	BOOT_PART="$(part_path "${DISK}" 2)"
-	CRYPT_PART="$(part_path "${DISK}" 3)"
-	mkfs.fat -F32 -n WERKOS_EFI "${EFI_PART}"
-	mkfs.ext4 -F -L WERKOS_BOOT "${BOOT_PART}"
+if [ "${INSTALL_LAYOUT}" = "full_disk" ]; then
+	wipefs -af "${DISK}"
+	parted -s "${DISK}" mklabel gpt
+	if [ "${FIRMWARE}" = "uefi" ]; then
+		parted -s "${DISK}" mkpart WERKOS_ESP fat32 1MiB 513MiB
+		parted -s "${DISK}" set 1 esp on
+		parted -s "${DISK}" mkpart WERKOS_BOOT fat32 513MiB 1537MiB
+		parted -s "${DISK}" set 2 bls_boot on
+		parted -s "${DISK}" mkpart WERKOS_ROOT 1537MiB 100%
+		EFI_PART="$(part_path "${DISK}" 1)"
+		BOOT_PART="$(part_path "${DISK}" 2)"
+		CRYPT_PART="$(part_path "${DISK}" 3)"
+		mkfs.fat -F32 -n WERKOS_EFI "${EFI_PART}"
+		mkfs.fat -F32 -n WERKOS_BOOT "${BOOT_PART}"
+	else
+		parted -s "${DISK}" mkpart BIOSBOOT 1MiB 3MiB
+		parted -s "${DISK}" set 1 bios_grub on
+		parted -s "${DISK}" mkpart BOOT ext4 3MiB 1027MiB
+		parted -s "${DISK}" mkpart WERKOS 1027MiB 100%
+		BOOT_PART="$(part_path "${DISK}" 2)"
+		CRYPT_PART="$(part_path "${DISK}" 3)"
+		mkfs.ext4 -F -L WERKOS_BOOT "${BOOT_PART}"
+	fi
 else
-	parted -s "${DISK}" mkpart BIOSBOOT 1MiB 3MiB
-	parted -s "${DISK}" set 1 bios_grub on
-	parted -s "${DISK}" mkpart BOOT ext4 3MiB 1027MiB
-	parted -s "${DISK}" mkpart WERKOS 1027MiB 100%
-	BOOT_PART="$(part_path "${DISK}" 2)"
-	CRYPT_PART="$(part_path "${DISK}" 3)"
-	mkfs.ext4 -F -L WERKOS_BOOT "${BOOT_PART}"
+	parted -s "${DISK}" unit MiB mkpart WERKOS_BOOT fat32 \
+		"${DUALBOOT_FREE_START}MiB" "${DUALBOOT_BOOT_END}MiB"
+	BOOT_PART_NUMBER="$(partition_number_by_name WERKOS_BOOT)"
+	if [ -z "${BOOT_PART_NUMBER}" ]; then
+		echo "ERROR: Could not identify the new /boot partition." >&2
+		exit 1
+	fi
+	parted -s "${DISK}" set "${BOOT_PART_NUMBER}" bls_boot on
+	parted -s "${DISK}" unit MiB mkpart WERKOS_ROOT ext4 \
+		"${DUALBOOT_BOOT_END}MiB" "${DUALBOOT_FREE_END}MiB"
+	BOOT_PART="$(partition_path_by_name WERKOS_BOOT)"
+	CRYPT_PART="$(partition_path_by_name WERKOS_ROOT)"
+	mkfs.fat -F32 -n WERKOS_BOOT "${BOOT_PART}"
 fi
 
 echo "==> Formatting LUKS2 container on ${CRYPT_PART}..."
@@ -247,7 +378,13 @@ tmpfs             /tmp           tmpfs defaults,noatime,nodev,nosuid,mode=1777 0
 EOF
 
 BOOT_UUID="$(blkid -s UUID -o value "${BOOT_PART}")"
-echo "UUID=${BOOT_UUID} /boot ext4 defaults,noatime 0 2" >> "${MNT}/etc/fstab"
+BOOT_FSTYPE="ext4"
+BOOT_FSCK_PASS="2"
+if [ "${FIRMWARE}" = "uefi" ]; then
+	BOOT_FSTYPE="vfat"
+	BOOT_FSCK_PASS="0"
+fi
+echo "UUID=${BOOT_UUID} /boot ${BOOT_FSTYPE} defaults,noatime 0 ${BOOT_FSCK_PASS}" >> "${MNT}/etc/fstab"
 if [ "${FIRMWARE}" = "uefi" ]; then
 	EFI_UUID="$(blkid -s UUID -o value "${EFI_PART}")"
 	echo "UUID=${EFI_UUID} /boot/efi vfat defaults,noatime 0 2" >> "${MNT}/etc/fstab"
@@ -260,7 +397,7 @@ mount --rbind /proc "${MNT}/proc" && mount --make-rslave "${MNT}/proc"
 
 INSTALL_CONFIG_FILE="${MNT}/root/.werkos-install-config"
 (umask 077; mkdir -p "${MNT}/root")
-(umask 077; printf '%s\0' "${HOSTNAME}" "${TIMEZONE}" "${USERNAME}" "${USER_PASS}" "${CRYPT_UUID}" > "${INSTALL_CONFIG_FILE}")
+(umask 077; printf '%s\0' "${HOSTNAME}" "${TIMEZONE}" "${USERNAME}" "${USER_PASS}" "${CRYPT_UUID}" "${ROOT_UUID}" > "${INSTALL_CONFIG_FILE}")
 chmod 600 "${INSTALL_CONFIG_FILE}"
 
 chroot "${MNT}" /bin/bash -euo pipefail -s -- <<'CHROOT_EOF'
@@ -270,6 +407,7 @@ IFS= read -r -d '' TIMEZONE <&3
 IFS= read -r -d '' USERNAME <&3
 IFS= read -r -d '' USER_PASS <&3
 IFS= read -r -d '' CRYPT_UUID <&3
+IFS= read -r -d '' ROOT_UUID <&3
 exec 3<&-
 rm -f /root/.werkos-install-config
 
@@ -295,9 +433,6 @@ passwd -l root
 # Allow wheel sudo access
 sed -i 's/^# %wheel ALL=(ALL:ALL) ALL/%wheel ALL=(ALL:ALL) ALL/' /etc/sudoers
 
-# Configure GRUB (unencrypted /boot lets dracut decrypt LUKS2 Argon2id at full CPU speed)
-sed -i "s|^GRUB_CMDLINE_LINUX_DEFAULT=.*|GRUB_CMDLINE_LINUX_DEFAULT=\"rd.luks.uuid=${CRYPT_UUID} rd.auto=1 lsm=landlock,lockdown,yama,integrity,apparmor,bpf apparmor=1 security=apparmor zswap.enabled=0 quiet\"|" /etc/default/grub
-
 # Enable core WerkOS runit services
 for svc in NetworkManager dbus elogind seatd greetd nftables dnscrypt-proxy earlyoom bluetoothd power-profiles-daemon werkos-zram werkos-scx chronyd; do
 	if [ -d "/etc/sv/\${svc}" ]; then
@@ -317,13 +452,27 @@ user = "_greeter"
 GREETD
 
 if [ "${FIRMWARE}" = "uefi" ]; then
-	grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=WerkOS --modules="tpm" --disable-shim-lock --recheck
+	# UKIs carry the kernel command line, so the dracut hook must use the
+	# selected LUKS root and keep bundles on the XBOOTLDR partition at /boot.
+	cat > /etc/default/dracut-uefi-hook <<EOF
+KERNEL_CMDLINE="rd.luks.uuid=${CRYPT_UUID} root=UUID=${ROOT_UUID} rootfstype=btrfs rootflags=subvol=@ rw lsm=landlock,lockdown,yama,integrity,apparmor,bpf apparmor=1 security=apparmor zswap.enabled=0 quiet"
+UEFI_BUNDLE_DIR="boot/EFI/Linux"
+EOF
+	cat > /etc/default/systemd-boot <<'EOF'
+SYSTEMD_BOOT_DISABLE=1
+EOF
+	mkdir -p /boot/EFI/Linux
+	xbps-alternatives -s dracut-uefi
+	xbps-reconfigure -fa
+	bootctl --esp-path=/boot/efi --boot-path=/boot install
 else
+	# BIOS keeps using GRUB with an unencrypted /boot.
+	sed -i "s|^GRUB_CMDLINE_LINUX_DEFAULT=.*|GRUB_CMDLINE_LINUX_DEFAULT=\"rd.luks.uuid=${CRYPT_UUID} rd.auto=1 lsm=landlock,lockdown,yama,integrity,apparmor,bpf apparmor=1 security=apparmor zswap.enabled=0 quiet\"|" /etc/default/grub
 	grub-install --target=i386-pc --recheck "${DISK}"
+	xbps-reconfigure -fa
+	grub-mkconfig -o /boot/grub/grub.cfg
 fi
 
-xbps-reconfigure -fa
-grub-mkconfig -o /boot/grub/grub.cfg
 CHROOT_EOF
 
 echo ""
@@ -331,10 +480,13 @@ echo "=========================================="
 echo " WerkOS installation complete!"
 echo " Reboot and remove the live USB."
 if [ "${FIRMWARE}" = "uefi" ]; then
-	echo " Optional Secure Boot setup (after enabling Setup Mode in BIOS/UEFI):"
+	echo " UEFI boot: systemd-boot + UKI; Windows entries on the reused ESP are preserved."
+	echo " Secure Boot stays disabled until you manually enroll keys."
+	echo " Back up existing firmware keys before changing them. Then:"
 	echo "   sudo sbctl create-keys"
-	echo "   sudo sbctl enroll-keys --microsoft"
-	echo "   sudo sbctl sign -s /boot/efi/EFI/WerkOS/grubx64.efi"
-	echo "   for k in /boot/vmlinuz-*; do sudo sbctl sign -s \"\$k\"; done"
+	echo "   sudo sbctl sign -s /boot/efi/EFI/systemd/systemd-bootx64.efi"
+	echo "   for uki in /boot/EFI/Linux/*.efi; do sudo sbctl sign -s \"\$uki\"; done"
+	echo "   sudo sbctl enroll-keys --microsoft --firmware-builtin"
+	echo " Custom OEM keys may not be included automatically; check your firmware vendor's recovery procedure."
 fi
 echo "=========================================="

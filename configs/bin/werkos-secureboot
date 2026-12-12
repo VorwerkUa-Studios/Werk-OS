@@ -1,0 +1,61 @@
+#!/bin/sh
+set -eu
+
+usage() {
+	echo "Usage: werkos-secureboot {configure-dkms|refresh}" >&2
+	exit 2
+}
+
+[ "$#" -eq 1 ] || usage
+
+case "$1" in
+	refresh)
+		if command -v bootctl >/dev/null 2>&1 && mountpoint -q /boot/efi; then
+			if bootctl --esp-path=/boot/efi --boot-path=/boot is-installed >/dev/null 2>&1; then
+				bootctl --esp-path=/boot/efi --boot-path=/boot update
+			fi
+		fi
+
+		if ! command -v sbctl >/dev/null 2>&1 \
+			|| [ ! -s /var/lib/sbctl/keys/db/db.key ] \
+			|| [ ! -s /var/lib/sbctl/keys/db/db.pem ]; then
+			exit 0
+		fi
+		sbctl sign-all
+		for UKI in /boot/EFI/Linux/*.efi; do
+			[ -f "${UKI}" ] || continue
+			sbctl sign -s "${UKI}"
+		done
+		;;
+	configure-dkms)
+		KEY_DIR="/var/lib/sbctl/keys/db"
+		CONFIG_DIR="/etc/dkms/framework.conf.d"
+		CONFIG_FILE="${CONFIG_DIR}/werkos-secureboot.conf"
+
+		if [ ! -s "${KEY_DIR}/db.key" ] || [ ! -s "${KEY_DIR}/db.pem" ]; then
+			echo "ERROR: sbctl signing keys are missing. Run 'sbctl create-keys' first." >&2
+			exit 1
+		fi
+		if [ ! -d /etc/dkms ]; then
+			echo "ERROR: DKMS is not installed; install it before configuring module signing." >&2
+			exit 1
+		fi
+
+		install -d -m 0755 "${CONFIG_DIR}"
+		TEMP_FILE="$(mktemp "${CONFIG_DIR}/.werkos-secureboot.XXXXXX")"
+		trap 'rm -f "${TEMP_FILE}"' EXIT HUP INT TERM
+		cat > "${TEMP_FILE}" <<'EOF'
+try_sign_modules=true
+mok_signing_key=/var/lib/sbctl/keys/db/db.key
+mok_certificate=/var/lib/sbctl/keys/db/db.pem
+EOF
+		chmod 0644 "${TEMP_FILE}"
+		mv -f "${TEMP_FILE}" "${CONFIG_FILE}"
+		trap - EXIT HUP INT TERM
+		echo "DKMS will sign newly built modules with the sbctl db key."
+		echo "Rebuild or reinstall existing DKMS modules before enabling Secure Boot."
+		;;
+	*)
+		usage
+		;;
+esac

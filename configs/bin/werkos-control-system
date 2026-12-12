@@ -19,6 +19,7 @@ STATE_FILE = Path("/etc/werkos/control.conf")
 NETWORKMANAGER_CONFIG = Path("/etc/NetworkManager/conf.d/10-werkos-privacy.conf")
 RESOLV_CONF = Path("/etc/resolv.conf")
 GRUB_DEFAULT = Path("/etc/default/grub")
+DRACUT_UEFI_HOOK = Path("/etc/default/dracut-uefi-hook")
 
 
 def run(command, check=True, timeout=20):
@@ -87,10 +88,16 @@ def set_service(name, enabled):
 
 
 def set_apparmor(enabled):
-    original = GRUB_DEFAULT.read_text(encoding="utf-8")
+    uefi_uki = DRACUT_UEFI_HOOK.is_file()
+    command_line_file = DRACUT_UEFI_HOOK if uefi_uki else GRUB_DEFAULT
+    setting_name = "KERNEL_CMDLINE" if uefi_uki else "GRUB_CMDLINE_LINUX_DEFAULT"
+    original = command_line_file.read_text(encoding="utf-8")
     lines = original.splitlines(keepends=True)
     for index, line in enumerate(lines):
-        match = re.match(r"^(\s*GRUB_CMDLINE_LINUX_DEFAULT\s*=\s*)(.*?)(\s*(?:#.*)?\r?\n?)$", line)
+        match = re.match(
+            rf"^(\s*{re.escape(setting_name)}\s*=\s*)(.*?)(\s*(?:#.*)?\r?\n?)$",
+            line,
+        )
         if not match:
             continue
 
@@ -124,12 +131,15 @@ def set_apparmor(enabled):
         lines[index] = f'{match.group(1)}{shlex.quote(" ".join(tokens))}{suffix}'
         break
     else:
-        raise RuntimeError("Could not locate GRUB_CMDLINE_LINUX_DEFAULT.")
+        raise RuntimeError(f"Could not locate {setting_name}.")
 
     updated = "".join(lines)
-    atomic_write(GRUB_DEFAULT, updated)
+    atomic_write(command_line_file, updated)
     try:
-        run(["grub-mkconfig", "-o", "/boot/grub/grub.cfg"], timeout=90)
+        if uefi_uki:
+            run(["xbps-reconfigure", "-fa"], timeout=240)
+        else:
+            run(["grub-mkconfig", "-o", "/boot/grub/grub.cfg"], timeout=90)
         if Path("/sys/kernel/security/apparmor").is_dir():
             parser = shutil.which("apparmor_parser")
             if not parser:
@@ -138,8 +148,11 @@ def set_apparmor(enabled):
             run([parser, operation, "--", "/etc/apparmor.d"], timeout=90)
         set_state_setting("APPARMOR_ENABLED", "1" if enabled else "0")
     except Exception:
-        atomic_write(GRUB_DEFAULT, original)
-        run(["grub-mkconfig", "-o", "/boot/grub/grub.cfg"], check=False, timeout=90)
+        atomic_write(command_line_file, original)
+        if uefi_uki:
+            run(["xbps-reconfigure", "-fa"], check=False, timeout=240)
+        else:
+            run(["grub-mkconfig", "-o", "/boot/grub/grub.cfg"], check=False, timeout=90)
         raise
 
 

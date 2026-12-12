@@ -31,3 +31,7 @@ fi
 echo "==> Updating WerkOS via XBPS..."
 xbps-install -Suy xbps
 xbps-install -Su "$@"
+
+if command -v werkos-secureboot >/dev/null 2>&1; then
+	werkos-secureboot refresh
+fi

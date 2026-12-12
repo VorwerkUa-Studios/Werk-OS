@@ -2,9 +2,9 @@
 # Pure upstream kernel.org x86_64 kernel with sched_ext, PREEMPT_LAZY, ntsync, ZRAM, Btrfs, AppArmor & Landlock.
 pkgname=linux-werkos
 version=7.3.8
-revision=1
+revision=2
 archs="x86_64"
-_kernver="${version}_${revision}"
+_kernver="${version}-werkos"
 wrksrc="linux-${version}"
 hostmakedepends="bc elfutils-devel flex gmp-devel kmod libmpc-devel openssl-devel perl uboot-mkimage cpio pahole python3 tar xz"
 depends="kmod"
@@ -20,7 +20,7 @@ noverifyrdeps=yes
 noshlibprovides=yes
 preserve=yes
 triggers="kernel-hooks"
-kernel_hooks_version="${version}"
+kernel_hooks_version="${_kernver}"
 
 pre_configure() {
 	if [ -d "${FILESDIR}/patches" ]; then
@@ -52,14 +52,15 @@ do_build() {
 }
 
 do_install() {
-	local kernver_full="${version}-werkos"
+	local kernver_full="${_kernver}"
 
 	vmkdir boot
 	vinstall arch/x86/boot/bzImage 644 boot "vmlinuz-${kernver_full}"
 	vinstall System.map 644 boot "System.map-${kernver_full}"
 	vinstall .config 644 boot "config-${kernver_full}"
 
-	make ARCH=x86_64 INSTALL_MOD_PATH="${DESTDIR}/usr" DEPMOD=/bin/true modules_install
+	make ARCH=x86_64 LOCALVERSION="-werkos" \
+		INSTALL_MOD_PATH="${DESTDIR}/usr" DEPMOD=/bin/true modules_install
 
 	# Remove build/source symlinks that break standalone packaging
 	rm -f "${DESTDIR}/usr/lib/modules/${kernver_full}/build" \

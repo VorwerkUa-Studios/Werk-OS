@@ -34,6 +34,8 @@ LIVE_INCLUDE="${WORK_DIR}/iso-include"
 rm -rf "${LIVE_INCLUDE}"
 mkdir -p "${LIVE_INCLUDE}/usr/local/sbin"
 cp -a "${ROOT_DIR}/iso/overlay-include/." "${LIVE_INCLUDE}/"
+mkdir -p "${LIVE_INCLUDE}/etc/greetd"
+cp -a "${ROOT_DIR}/configs/greetd/config.toml" "${LIVE_INCLUDE}/etc/greetd/config.toml"
 cp -a "${ROOT_DIR}/installer/werkos-install.sh" "${LIVE_INCLUDE}/usr/local/sbin/werkos-install"
 chmod 755 "${LIVE_INCLUDE}/usr/local/sbin/werkos-install"
 

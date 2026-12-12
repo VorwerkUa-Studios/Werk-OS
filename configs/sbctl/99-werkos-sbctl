@@ -1,22 +1,9 @@
 #!/bin/sh
 # Void Linux /etc/kernel.d/post-install/99-werkos-sbctl
-# Automatically signs updated kernels and registered EFI binaries via sbctl.
-
-PKGNAME="$1"
-VERSION="$2"
-
-if ! command -v sbctl >/dev/null 2>&1; then
-	exit 0
+# Refresh systemd-boot and sign updated EFI binaries and UKIs.
+if ! command -v werkos-secureboot >/dev/null 2>&1; then
+	echo "WerkOS error: werkos-secureboot is unavailable." >&2
+	exit 1
 fi
 
-# Only run if sbctl keys exist (opt-in by user)
-if [ ! -d /var/lib/sbctl/keys ] && [ ! -d /usr/share/secureboot/keys ]; then
-	exit 0
-fi
-
-echo "WerkOS: signing kernel & EFI binaries with sbctl after ${PKGNAME}-${VERSION}..."
-sbctl sign-all || echo "WerkOS warning: sbctl sign-all failed (check EFI mount or keys)" >&2
-for vml in /boot/vmlinuz-*; do
-	[ -f "$vml" ] || continue
-	sbctl sign -s "$vml" || true
-done
+exec werkos-secureboot refresh
