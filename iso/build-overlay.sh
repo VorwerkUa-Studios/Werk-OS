@@ -22,6 +22,7 @@ fi
 if [ ! -f "${VOID_PKGS_DIR}/etc/conf" ]; then
 	cat > "${VOID_PKGS_DIR}/etc/conf" <<'EOF'
 XBPS_ALLOW_RESTRICTED=yes
+XBPS_CHROOT_CMD=uchroot
 EOF
 fi
 
