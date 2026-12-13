@@ -6,6 +6,25 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReleaseConfigurationTests(unittest.TestCase):
+    def test_installation_guide_covers_ventoy_and_full_install_flow(self):
+        guide = (ROOT / "INSTALL.md").read_text(encoding="utf-8")
+        self.assertIn("Ventoy USB", guide)
+        self.assertIn("sha256sum", guide)
+        self.assertIn("sudo werkos-install", guide)
+        self.assertIn("66 GiB", guide)
+        self.assertIn("werkos-multimedia-setup", guide)
+
+    def test_build_workflow_caches_linux_kernel_package(self):
+        workflow = (ROOT / ".github" / "workflows" / "build-packages-and-iso.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("actions/cache/restore@v4", workflow)
+        self.assertIn("actions/cache/save@v4", workflow)
+        self.assertIn("Compute kernel cache key", workflow)
+        self.assertIn("Reuse cached kernel package", workflow)
+        self.assertIn("Preserve newly built kernel package", workflow)
+        self.assertIn("force_kernel_rebuild", workflow)
+
     def test_custom_kernel_uses_package_list_not_mklive_v_option(self):
         build_iso = (ROOT / "iso" / "build-iso.sh").read_text(encoding="utf-8")
         self.assertNotIn('KERNEL_ARG=', build_iso)
