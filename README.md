@@ -89,7 +89,8 @@
 > Для компіляції `.xbps`-пакетів і створення Live ISO потрібне Linux-середовище (Void Linux, Docker або GitHub Actions).
 
 ### 1. Збірка у хмарі (GitHub Actions)
-Перейдіть у вкладку **Actions → Build WerkOS Overlay & Live ISO → Run workflow**, щоб зібрати overlay-пакети та готовий `.iso` образ.
+Перейдіть у вкладку **Actions → Build WerkOS Overlay & Live ISO → Run workflow**.
+Для офіційної збірки лишайте `build_kernel=true` — тоді workflow збере кастомне ядро Linux WerkOS і додасть його до Live ISO.
 
 ### 2. Локальна збірка на Linux / Void
 ```sh
@@ -97,10 +98,10 @@
 ./scripts/update-kernel.sh 7.3.8
 
 # 2. Зібрати кастомні пакети WerkOS (запускати від звичайного користувача)
-./iso/build-overlay.sh
+BUILD_KERNEL=1 ./iso/build-overlay.sh
 
 # 3. Зібрати завантажувальний Live ISO
-sudo ./iso/build-iso.sh
+sudo env BUILD_KERNEL=1 ./iso/build-iso.sh
 ```
 
 ### 3. Встановлення з Live ISO (100% офлайн або онлайн)

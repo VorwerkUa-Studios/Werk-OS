@@ -22,6 +22,17 @@ if [ ! -d "${LOCAL_REPO}" ]; then
 	exit 1
 fi
 
+if [ "${BUILD_KERNEL:-1}" = "1" ]; then
+	if ! ls "${LOCAL_REPO}"/linux-werkos-*_${WERKOS_ARCH}.xbps >/dev/null 2>&1; then
+		echo "ERROR: BUILD_KERNEL=1 requires a built linux-werkos package." >&2
+		exit 1
+	fi
+	if ! ls "${LOCAL_REPO}"/linux-werkos-headers-*_${WERKOS_ARCH}.xbps >/dev/null 2>&1; then
+		echo "ERROR: BUILD_KERNEL=1 requires a built linux-werkos-headers package." >&2
+		exit 1
+	fi
+fi
+
 mkdir -p "${WORK_DIR}" "${OUT_DIR}"
 
 if [ ! -d "${MKLIVE_DIR}/.git" ]; then
@@ -87,4 +98,8 @@ if [ ! -s "${OUT_DIR}/${ISO_NAME}" ]; then
 	exit 1
 fi
 sha256sum "${OUT_DIR}/${ISO_NAME}" > "${OUT_DIR}/${ISO_NAME}.sha256"
+
+if command -v xorriso >/dev/null 2>&1; then
+	xorriso -indev "${OUT_DIR}/${ISO_NAME}" -pvd_info >/dev/null
+fi
 echo "==> Generated: ${OUT_DIR}/${ISO_NAME}"

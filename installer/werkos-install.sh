@@ -357,7 +357,7 @@ if [ "${INSTALL_MODE}" = "online" ]; then
 	fi
 
 	XBPS_ARCH=x86_64 xbps-install -Suy -r "${MNT}" "${REPO_ARGS[@]}" xbps
-	XBPS_ARCH=x86_64 xbps-install -Su -r "${MNT}" "${REPO_ARGS[@]}"
+	XBPS_ARCH=x86_64 xbps-install -Suy -r "${MNT}" "${REPO_ARGS[@]}"
 fi
 
 CRYPT_UUID="$(blkid -s UUID -o value "${CRYPT_PART}")"
