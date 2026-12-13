@@ -6,6 +6,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReleaseConfigurationTests(unittest.TestCase):
+    def test_custom_kernel_uses_package_list_not_mklive_v_option(self):
+        build_iso = (ROOT / "iso" / "build-iso.sh").read_text(encoding="utf-8")
+        self.assertNotIn('KERNEL_ARG=', build_iso)
+        self.assertNotIn('(-v "linux-werkos")', build_iso)
+        self.assertIn('-p "${PKGS}"', build_iso)
+
     def test_iso_kernel_package_check_matches_xbps_filename(self):
         build_iso = (ROOT / "iso" / "build-iso.sh").read_text(encoding="utf-8")
         self.assertIn(

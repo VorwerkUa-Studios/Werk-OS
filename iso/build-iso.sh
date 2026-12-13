@@ -63,11 +63,6 @@ else
 fi
 PKGS="$(printf '%s' "${PKGS}" | tr '\n' ' ' | xargs)"
 
-KERNEL_ARG=()
-if [ "${BUILD_KERNEL:-1}" = "1" ]; then
-	KERNEL_ARG=(-v "linux-werkos")
-fi
-
 ISO_NAME="werkos-universal-${WERKOS_ARCH}-$(date +%Y%m%d).iso"
 LIVE_SERVICES="NetworkManager dbus elogind seatd greetd earlyoom bluetoothd nftables dnscrypt-proxy werkos-zram werkos-scx"
 
@@ -85,7 +80,6 @@ echo "==> Building WerkOS Live ISO via void-mklive/mklive.sh..."
 		-I "${LIVE_INCLUDE}" \
 		-p "${PKGS}" \
 		-S "${LIVE_SERVICES}" \
-		"${KERNEL_ARG[@]}" \
 		-C "${WERKOS_KCMDLINE}"
 )
 
