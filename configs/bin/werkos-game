@@ -2,8 +2,17 @@
 # WerkOS game launcher wrapper: enables GameMode (and optional MangoHud)
 set -eu
 
+TEMPORARY_PROFILE=0
+if [ "${1:-}" = "--temporary" ]; then
+	TEMPORARY_PROFILE=1
+	shift
+	if [ "${1:-}" = "--" ]; then
+		shift
+	fi
+fi
+
 if [ "$#" -eq 0 ]; then
-	echo "Usage: werkos-game <command> [args...]" >&2
+	echo "Usage: werkos-game [--temporary] <command> [args...]" >&2
 	exit 1
 fi
 
@@ -29,13 +38,51 @@ fi
 
 if [ "${MANGOHUD}" = "1" ] && command -v mangohud >/dev/null 2>&1; then
 	if [ "${GAMEMODE}" = "1" ] && command -v gamemoderun >/dev/null 2>&1; then
-		exec gamemoderun mangohud "$@"
+		set -- gamemoderun mangohud "$@"
+	else
+		set -- mangohud "$@"
 	fi
-	exec mangohud "$@"
+elif [ "${GAMEMODE}" = "1" ] && command -v gamemoderun >/dev/null 2>&1; then
+	set -- gamemoderun "$@"
 fi
 
-if [ "${GAMEMODE}" = "1" ] && command -v gamemoderun >/dev/null 2>&1; then
-	exec gamemoderun "$@"
+if [ "${TEMPORARY_PROFILE}" = "0" ]; then
+	exec "$@"
 fi
 
-exec "$@"
+if ! command -v powerprofilesctl >/dev/null 2>&1; then
+	echo "ERROR: --temporary requires powerprofilesctl." >&2
+	exit 1
+fi
+
+if ! ORIGINAL_POWER_PROFILE="$(powerprofilesctl get 2>/dev/null)" \
+	|| [ -z "${ORIGINAL_POWER_PROFILE}" ]; then
+	echo "ERROR: Could not read the current power profile; refusing temporary mode." >&2
+	exit 1
+fi
+
+restore_power_profile() {
+	if ! powerprofilesctl set "${ORIGINAL_POWER_PROFILE}"; then
+		echo "WARNING: Could not restore power profile '${ORIGINAL_POWER_PROFILE}'." >&2
+	fi
+}
+
+trap restore_power_profile 0
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+if [ "${ORIGINAL_POWER_PROFILE}" != "performance" ] \
+	&& ! powerprofilesctl set performance; then
+	echo "ERROR: Could not enable the performance power profile; game was not started." >&2
+	exit 1
+fi
+
+if "$@"; then
+	GAME_STATUS=0
+else
+	GAME_STATUS=$?
+fi
+
+trap - 0 INT TERM
+restore_power_profile
+exit "${GAME_STATUS}"

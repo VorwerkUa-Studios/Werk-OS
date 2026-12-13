@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ "$(id -u)" -ne 0 ]; then
+	echo "ERROR: Run this command as root: sudo werkos-multimedia-setup" >&2
+	exit 1
+fi
+
+if ! command -v xbps-install >/dev/null 2>&1; then
+	echo "ERROR: xbps-install is unavailable; this setup requires Void Linux." >&2
+	exit 1
+fi
+
+kernel_release="$(uname -r)"
+kernel_build="/lib/modules/${kernel_release}/build"
+has_kernel_headers=false
+if [ -e "${kernel_build}/Makefile" ]; then
+	has_kernel_headers=true
+fi
+
+packages=(
+	gtk4
+	libadwaita
+	gstreamer1
+	gst-plugins-base1
+	gst-plugins-good1
+	gst-plugins-bad1
+	python3-gobject
+	v4l-utils
+	pipewire
+	wireplumber
+	alsa-pipewire
+	pulseaudio-utils
+)
+
+if [ "${has_kernel_headers}" = true ]; then
+	packages+=(dkms v4l2loopback)
+else
+	echo "WARNING: Headers for the running kernel (${kernel_release}) were not found."
+	echo "The multimedia packages will be installed, but virtual-camera DKMS support will be skipped."
+	if [[ "${kernel_release}" == *-werkos ]]; then
+		echo "Install the matching linux-werkos-headers package, then rerun this command."
+	else
+		echo "Install headers matching the running kernel, then rerun this command."
+	fi
+fi
+
+echo "Installing optional multimedia system dependencies with XBPS..."
+xbps-install -S "${packages[@]}"
+
+if [ "${has_kernel_headers}" = true ] \
+	&& ! modinfo -k "${kernel_release}" v4l2loopback >/dev/null 2>&1; then
+	echo "ERROR: v4l2loopback was not built for kernel ${kernel_release}." >&2
+	echo "Check DKMS output and verify the matching kernel headers are installed." >&2
+	exit 1
+fi
+
+if [ "${has_kernel_headers}" = true ]; then
+	echo "Multimedia system dependencies and v4l2loopback are ready."
+else
+	echo "Multimedia userspace dependencies are ready; virtual-camera support still needs kernel headers."
+fi
+echo "This command does not install applications, load v4l2loopback, or configure GPU drivers."

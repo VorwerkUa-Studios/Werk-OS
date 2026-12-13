@@ -7,12 +7,24 @@ SNAP_ROOT="/.snapshots"
 usage() {
 	cat <<EOF
 Usage:
-  werkos-snapshot create [label]   Create read-only Btrfs snapshots of / and /home
+  werkos-snapshot create [label]   Snapshot / and /home; archive /boot
   werkos-snapshot list             List existing WerkOS snapshots
   werkos-snapshot prune [keep]     Keep newest N snapshots (default: 10)
+  werkos-snapshot restore <name> <top-level-mount> <boot-mount>
+                                  Restore the system root and /boot while offline
 
 Snapshot labels may contain only letters, digits, dots, underscores, and hyphens.
 EOF
+}
+
+archive_boot() {
+	ARCHIVE_DESTINATION="$1"
+	BOOT_SOURCE="$2"
+	(
+		cd "${BOOT_SOURCE}"
+		find . -mindepth 1 -maxdepth 1 -print0 \
+			| tar --one-file-system --null -T - -cpf "${ARCHIVE_DESTINATION}"
+	)
 }
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -20,14 +32,40 @@ if [ "$(id -u)" -ne 0 ]; then
 	exit 1
 fi
 
-if [ ! -d "${SNAP_ROOT}" ] \
-	|| ! mountpoint -q "${SNAP_ROOT}" \
-	|| [ "$(findmnt -n -o FSTYPE --target "${SNAP_ROOT}")" != "btrfs" ]; then
-	echo "ERROR: ${SNAP_ROOT} is not a mounted snapshot subvolume." >&2
-	exit 1
+CMD="${1:-list}"
+if [ "${CMD}" != "restore" ]; then
+	if [ ! -d "${SNAP_ROOT}" ] \
+		|| ! mountpoint -q "${SNAP_ROOT}" \
+		|| [ "$(findmnt -n -o FSTYPE --target "${SNAP_ROOT}")" != "btrfs" ]; then
+		echo "ERROR: ${SNAP_ROOT} is not a mounted snapshot subvolume." >&2
+		exit 1
+	fi
+fi
+if [ "${CMD}" = "create" ]; then
+	BOOT_SPEC="$(awk '$2 == "/boot" { print $1; exit }' /etc/fstab)"
+	case "${BOOT_SPEC}" in
+		UUID=*) BOOT_UUID="${BOOT_SPEC#UUID=}" ;;
+		*)
+			echo "ERROR: /etc/fstab does not contain a UUID-based /boot entry." >&2
+			exit 1
+			;;
+	esac
+	if ! mountpoint -q /boot; then
+		echo "ERROR: /boot is not mounted." >&2
+		exit 1
+	fi
+	if ! BOOT_FSTYPE="$(findmnt -n -o FSTYPE --target /boot)" \
+		|| ! BOOT_MOUNT_UUID="$(findmnt -n -o UUID --target /boot)"; then
+		echo "ERROR: Could not identify the mounted /boot partition." >&2
+		exit 1
+	fi
+	if [ "${BOOT_MOUNT_UUID}" != "${BOOT_UUID}" ] \
+		|| { [ "${BOOT_FSTYPE}" != "vfat" ] && [ "${BOOT_FSTYPE}" != "ext4" ]; }; then
+		echo "ERROR: The expected /boot partition is not mounted." >&2
+		exit 1
+	fi
 fi
 
-CMD="${1:-list}"
 case "${CMD}" in
 	create)
 		LABEL="${2:-manual}"
@@ -57,6 +95,16 @@ case "${CMD}" in
 				exit 1
 			fi
 		fi
+		if ! archive_boot "${SNAP_ROOT}/${NAME}/boot.tar" /boot; then
+			echo "ERROR: Could not snapshot /boot; removing the incomplete snapshot." >&2
+			btrfs subvolume delete "${SNAP_ROOT}/${NAME}/root"
+			if [ -d "${SNAP_ROOT}/${NAME}/home" ]; then
+				btrfs subvolume delete "${SNAP_ROOT}/${NAME}/home"
+			fi
+			rm -f "${SNAP_ROOT}/${NAME}/boot.tar"
+			rmdir "${SNAP_ROOT}/${NAME}"
+			exit 1
+		fi
 		echo "Created snapshot: ${SNAP_ROOT}/${NAME}"
 		;;
 	list)
@@ -85,9 +133,240 @@ case "${CMD}" in
 				if [ -d "${dir_path}/home" ]; then
 					btrfs subvolume delete "${dir_path}/home"
 				fi
+				rm -f "${dir_path}/boot.tar"
 				rmdir "${dir_path}"
 			fi
 		done
+		;;
+	restore)
+		if [ "$#" -ne 4 ]; then
+			usage
+			exit 2
+		fi
+		for required_command in awk btrfs date find findmnt mkdir mv rm rmdir tar; do
+			if ! command -v "${required_command}" >/dev/null 2>&1; then
+				echo "ERROR: Required restore command is missing: ${required_command}" >&2
+				exit 1
+			fi
+		done
+		NAME="$2"
+		case "${NAME}" in
+			????????-??????-*) ;;
+			*)
+				echo "ERROR: Invalid snapshot name." >&2
+				exit 2
+				;;
+		esac
+		case "${NAME}" in
+			*[!A-Za-z0-9._-]*)
+				echo "ERROR: Invalid snapshot name." >&2
+				exit 2
+				;;
+		esac
+
+		TOP_LEVEL_MOUNT="$3"
+		BOOT_MOUNT="$4"
+		case "${TOP_LEVEL_MOUNT}" in
+			/*) ;;
+			*)
+				echo "ERROR: The top-level mount path must be absolute." >&2
+				exit 2
+				;;
+		esac
+		if [ ! -d "${TOP_LEVEL_MOUNT}" ]; then
+			echo "ERROR: Top-level mount path does not exist." >&2
+			exit 1
+		fi
+		TOP_LEVEL_MOUNT="$(CDPATH= cd "${TOP_LEVEL_MOUNT}" && pwd -P)"
+		if [ "${TOP_LEVEL_MOUNT}" = "/" ] \
+			|| [ "$(findmnt -n -o FSTYPE --target "${TOP_LEVEL_MOUNT}")" != "btrfs" ] \
+			|| [ "$(findmnt -n -o FSROOT --target "${TOP_LEVEL_MOUNT}")" != "/" ]; then
+			echo "ERROR: Mount the target Btrfs filesystem top-level (subvolid=5), not a subvolume." >&2
+			exit 1
+		fi
+		if ! TARGET_UUID="$(findmnt -n -o UUID --target "${TOP_LEVEL_MOUNT}")"; then
+			echo "ERROR: Could not identify the target Btrfs filesystem UUID." >&2
+			exit 1
+		fi
+		if [ -z "${TARGET_UUID}" ]; then
+			echo "ERROR: Could not identify the target Btrfs filesystem UUID." >&2
+			exit 1
+		fi
+		if ! MOUNTED_BTRFS_ROOTS="$(findmnt -rn -t btrfs -o UUID,FSROOT)"; then
+			echo "ERROR: Could not verify whether the target root is mounted." >&2
+			exit 1
+		fi
+		if printf '%s\n' "${MOUNTED_BTRFS_ROOTS}" \
+			| awk -v uuid="${TARGET_UUID}" '$1 == uuid && $2 == "/@" { found = 1 } END { exit !found }'; then
+			echo "ERROR: The target system root is mounted. Boot from a live system first." >&2
+			exit 1
+		fi
+
+		ROOT_SUBVOLUME="${TOP_LEVEL_MOUNT}/@"
+		SNAPSHOT_SOURCE="${TOP_LEVEL_MOUNT}/@snapshots/${NAME}/root"
+		BOOT_ARCHIVE="${TOP_LEVEL_MOUNT}/@snapshots/${NAME}/boot.tar"
+		if ! btrfs subvolume show "${ROOT_SUBVOLUME}" >/dev/null 2>&1; then
+			echo "ERROR: The target @ root subvolume was not found." >&2
+			exit 1
+		fi
+		for preserved_subvolume in @home @games; do
+			if ! btrfs subvolume show "${TOP_LEVEL_MOUNT}/${preserved_subvolume}" >/dev/null 2>&1; then
+				echo "ERROR: Required preserved subvolume '${preserved_subvolume}' was not found." >&2
+				exit 1
+			fi
+		done
+		if ! btrfs subvolume show "${SNAPSHOT_SOURCE}" >/dev/null 2>&1; then
+			echo "ERROR: Root snapshot '${NAME}' was not found." >&2
+			exit 1
+		fi
+		if [ "$(btrfs property get -ts "${SNAPSHOT_SOURCE}" ro 2>/dev/null)" != "ro=true" ]; then
+			echo "ERROR: The selected root snapshot is not read-only." >&2
+			exit 1
+		fi
+		SNAPSHOT_FSTAB="${SNAPSHOT_SOURCE}/etc/fstab"
+		if [ ! -r "${SNAPSHOT_FSTAB}" ]; then
+			echo "ERROR: The selected snapshot does not contain a readable /etc/fstab." >&2
+			exit 1
+		fi
+		BOOT_SPEC="$(awk '$2 == "/boot" { print $1; exit }' "${SNAPSHOT_FSTAB}")"
+		EXPECTED_BOOT_FSTYPE="$(awk '$2 == "/boot" { print $3; exit }' "${SNAPSHOT_FSTAB}")"
+		case "${BOOT_SPEC}" in
+			UUID=*) BOOT_UUID="${BOOT_SPEC#UUID=}" ;;
+			*)
+				echo "ERROR: The snapshot does not contain a UUID-based /boot entry." >&2
+				exit 1
+				;;
+		esac
+		case "${EXPECTED_BOOT_FSTYPE}" in
+			vfat|ext4) ;;
+			*)
+				echo "ERROR: Unsupported /boot filesystem in the selected snapshot." >&2
+				exit 1
+				;;
+		esac
+		if [ ! -f "${BOOT_ARCHIVE}" ] || ! tar -tf "${BOOT_ARCHIVE}" >/dev/null 2>&1; then
+			echo "ERROR: The selected snapshot does not contain a readable /boot archive." >&2
+			exit 1
+		fi
+
+		case "${BOOT_MOUNT}" in
+			/*) ;;
+			*)
+				echo "ERROR: The /boot mount path must be absolute." >&2
+				exit 2
+				;;
+		esac
+		if [ ! -d "${BOOT_MOUNT}" ]; then
+			echo "ERROR: The /boot mount path does not exist." >&2
+			exit 1
+		fi
+		BOOT_MOUNT="$(CDPATH= cd "${BOOT_MOUNT}" && pwd -P)"
+		case "${BOOT_MOUNT}" in
+			"${TOP_LEVEL_MOUNT}"|"${TOP_LEVEL_MOUNT}"/*)
+				echo "ERROR: Mount /boot outside the Btrfs top-level path." >&2
+				exit 1
+				;;
+		esac
+		if [ "$(findmnt -n -o UUID --target "${BOOT_MOUNT}")" != "${BOOT_UUID}" ] \
+			|| [ "$(findmnt -n -o FSTYPE --target "${BOOT_MOUNT}")" != "${EXPECTED_BOOT_FSTYPE}" ] \
+			|| [ "$(findmnt -n -o FSROOT --target "${BOOT_MOUNT}")" != "/" ]; then
+			echo "ERROR: Mount the /boot partition specified by the snapshot's /etc/fstab." >&2
+			exit 1
+		fi
+
+		STAMP="$(date +%Y%m%d-%H%M%S)"
+		STAGING="${TOP_LEVEL_MOUNT}/@.werkos-restore-${STAMP}"
+		RESTORE_BACKUP="${TOP_LEVEL_MOUNT}/@.werkos-pre-restore-${STAMP}"
+		CURRENT_BOOT_ARCHIVE="${TOP_LEVEL_MOUNT}/@.werkos-pre-restore-${STAMP}.boot.tar"
+		PREVIOUS_BOOT_BACKUP="${TOP_LEVEL_MOUNT}/@.werkos-pre-restore-${STAMP}-boot"
+		if [ -e "${STAGING}" ] || [ -e "${RESTORE_BACKUP}" ] \
+			|| [ -e "${CURRENT_BOOT_ARCHIVE}" ] || [ -e "${PREVIOUS_BOOT_BACKUP}" ]; then
+			echo "ERROR: A restore staging or backup path already exists." >&2
+			exit 1
+		fi
+		if ! btrfs subvolume snapshot "${SNAPSHOT_SOURCE}" "${STAGING}"; then
+			if btrfs subvolume show "${STAGING}" >/dev/null 2>&1; then
+				btrfs subvolume delete "${STAGING}" || true
+			fi
+			echo "ERROR: Could not stage the selected root snapshot." >&2
+			exit 1
+		fi
+		if ! archive_boot "${CURRENT_BOOT_ARCHIVE}" "${BOOT_MOUNT}"; then
+			btrfs subvolume delete "${STAGING}" || true
+			rm -f "${CURRENT_BOOT_ARCHIVE}"
+			echo "ERROR: Could not back up the current /boot contents." >&2
+			exit 1
+		fi
+		if ! mkdir "${PREVIOUS_BOOT_BACKUP}"; then
+			btrfs subvolume delete "${STAGING}" || true
+			rm -f "${CURRENT_BOOT_ARCHIVE}"
+			echo "ERROR: Could not create the previous /boot backup directory." >&2
+			exit 1
+		fi
+
+		restore_rollback() {
+			RESTORE_STATUS=$?
+			BOOT_RECOVERY_FAILED=0
+			trap - 0 HUP INT TERM
+			if [ -f "${PREVIOUS_BOOT_BACKUP}/boot-current.tar" ] \
+				&& ! tar -xpf "${PREVIOUS_BOOT_BACKUP}/boot-current.tar" -C "${BOOT_MOUNT}"; then
+				echo "CRITICAL: Could not restore the previous /boot contents; backup is at" \
+					"${PREVIOUS_BOOT_BACKUP}/boot-current.tar." >&2
+				BOOT_RECOVERY_FAILED=1
+			fi
+			if [ -n "${RESTORE_BACKUP}" ] \
+				&& [ ! -e "${ROOT_SUBVOLUME}" ] \
+				&& [ -e "${RESTORE_BACKUP}" ]; then
+				if ! mv -T "${RESTORE_BACKUP}" "${ROOT_SUBVOLUME}"; then
+					echo "CRITICAL: Could not restore the previous root from ${RESTORE_BACKUP}." >&2
+					exit 1
+				fi
+				echo "Restored the previous root after an incomplete swap." >&2
+			fi
+			if [ -e "${STAGING}" ]; then
+				if ! btrfs subvolume delete "${STAGING}"; then
+					echo "WARNING: Could not remove restore staging subvolume ${STAGING}." >&2
+				fi
+			fi
+			rm -f "${CURRENT_BOOT_ARCHIVE}"
+			if [ ! -f "${PREVIOUS_BOOT_BACKUP}/boot-current.tar" ]; then
+				rmdir "${PREVIOUS_BOOT_BACKUP}" 2>/dev/null || true
+			fi
+			if [ "${BOOT_RECOVERY_FAILED}" = "1" ]; then
+				exit 1
+			fi
+			exit "${RESTORE_STATUS}"
+		}
+		trap restore_rollback 0
+		trap 'exit 129' HUP
+		trap 'exit 130' INT
+		trap 'exit 143' TERM
+
+		if ! mv -T "${ROOT_SUBVOLUME}" "${RESTORE_BACKUP}"; then
+			echo "ERROR: Could not move the current root aside." >&2
+			btrfs subvolume delete "${STAGING}" || true
+			rm -f "${CURRENT_BOOT_ARCHIVE}"
+			rmdir "${PREVIOUS_BOOT_BACKUP}"
+			exit 1
+		fi
+		if ! mv -T "${CURRENT_BOOT_ARCHIVE}" "${PREVIOUS_BOOT_BACKUP}/boot-current.tar"; then
+			echo "ERROR: Could not preserve the current /boot archive with the previous root." >&2
+			exit 1
+		fi
+		if ! tar -xpf "${BOOT_ARCHIVE}" -C "${BOOT_MOUNT}"; then
+			echo "ERROR: Could not restore /boot; the previous root and /boot archive are preserved." >&2
+			exit 1
+		fi
+		if ! mv -T "${STAGING}" "${ROOT_SUBVOLUME}"; then
+			echo "ERROR: Could not install the staged root snapshot." >&2
+			exit 1
+		fi
+		trap - 0 HUP INT TERM
+		echo "Restored system root from snapshot '${NAME}'."
+		echo "Previous root preserved at ${TOP_LEVEL_MOUNT}/@.werkos-pre-restore-${STAMP}."
+		echo "Previous /boot contents are archived at ${PREVIOUS_BOOT_BACKUP}/boot-current.tar."
+		echo "Root and /boot restored; /home, /var/lib/games, and the ESP were not changed."
+		echo "The /boot archive overlays files without deleting newer entries. Reboot to check the system."
 		;;
 	*)
 		usage

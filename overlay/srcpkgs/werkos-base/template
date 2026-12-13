@@ -29,6 +29,7 @@ depends="
  brightnessctl
  power-profiles-daemon
  alsa-utils
+ openrgb
  curl
  git
  NetworkManager

@@ -51,8 +51,8 @@
 ### Схема дисків інсталятора (LUKS2 + Btrfs)
 ```text
 [Диск]
- ├── Партиція 1: EFI System Partition (FAT32, 512 MiB) [або BIOS Boot (2 MiB)]
- ├── Партиція 2: /boot (ext4, 1 GiB — швидкий старт без обмежень GRUB на Argon2id)
+ ├── UEFI: ESP (FAT32, 512 MiB) + /boot XBOOTLDR (FAT32, 1 GiB)
+ ├── BIOS: BIOS Boot (2 MiB) + /boot (ext4, 1 GiB)
  └── Партиція 3: LUKS2 (Argon2id, PBKDF=argon2id)
       │  (CPU з AES-NI -> aes-xts-plain64 512-bit; без AES-NI -> xchacha12,aes-adiantum-plain64)
       └── Btrfs (mount: compress=zstd:3,noatime,space_cache=v2)

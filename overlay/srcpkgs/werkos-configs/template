@@ -46,6 +46,7 @@ do_install() {
 	vinstall "${FILESDIR}/bin/werkos-update" 755 usr/bin
 	vinstall "${FILESDIR}/bin/werkos-game" 755 usr/bin
 	vinstall "${FILESDIR}/bin/werkos-secureboot" 755 usr/bin
+	vinstall "${FILESDIR}/bin/werkos-multimedia-setup" 755 usr/bin
 
 	# Runit services (ZRAM + sched_ext)
 	vinstall "${FILESDIR}/runit/werkos-zram/run" 755 etc/sv/werkos-zram

@@ -167,7 +167,7 @@ if [ "${INSTALL_LAYOUT}" = "dualboot" ]; then
 			tolower($5) ~ /^free/ {
 				start = int(mib($2) + 0.999999)
 				end = int(mib($3))
-				if (end - start >= 66560)
+				if (end - start >= 67584)
 					printf "%d %d\n", start, end
 			}'
 	)
@@ -198,6 +198,56 @@ if lsblk -nrpo MOUNTPOINT "${DISK}" | grep -q '[^[:space:]]'; then
 	echo "ERROR: The selected disk or one of its partitions is mounted. Unmount it first." >&2
 	exit 1
 fi
+
+REQUIRED_COMMANDS=(
+	awk
+	bash
+	blkid
+	btrfs
+	chattr
+	chpasswd
+	chmod
+	chroot
+	cp
+	cryptsetup
+	getent
+	groupadd
+	grep
+	id
+	ln
+	lsblk
+	mkdir
+	mkfs.btrfs
+	mount
+	passwd
+	parted
+	rm
+	rmdir
+	sed
+	tar
+	umount
+	useradd
+	userdel
+	xbps-alternatives
+	xbps-reconfigure
+)
+if [ "${INSTALL_MODE}" = "online" ]; then
+	REQUIRED_COMMANDS+=(xbps-install)
+fi
+if [ "${FIRMWARE}" = "uefi" ]; then
+	REQUIRED_COMMANDS+=(bootctl mkfs.fat)
+else
+	REQUIRED_COMMANDS+=(grub-install grub-mkconfig mkfs.ext4)
+fi
+if [ "${INSTALL_LAYOUT}" = "full_disk" ]; then
+	REQUIRED_COMMANDS+=(wipefs)
+fi
+for required_command in "${REQUIRED_COMMANDS[@]}"; do
+	if ! command -v "${required_command}" >/dev/null 2>&1; then
+		echo "ERROR: Required installer command is missing: ${required_command}" >&2
+		exit 1
+	fi
+done
 
 if [ "${INSTALL_LAYOUT}" = "full_disk" ]; then
 	echo "WARNING: ALL DATA ON ${DISK} WILL BE PERMANENTLY ERASED!"

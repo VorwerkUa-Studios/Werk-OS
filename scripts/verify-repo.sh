@@ -11,7 +11,7 @@ while IFS= read -r -d '' file; do
 		echo "ERROR: CRLF detected in $file" >&2
 		ERRORS=$((ERRORS + 1))
 	fi
-done < <(find "${ROOT_DIR}" -maxdepth 5 -type f \( -name '*.sh' -o -name 'template' -o -name 'run' -o -name '*.conf' -o -name '*.config' \) -print0)
+done < <(find "${ROOT_DIR}" -maxdepth 5 -type f \( -name '*.sh' -o -name 'template' -o -name 'run' -o -name 'werkos-multimedia-setup' -o -name '*.conf' -o -name '*.config' \) -print0)
 
 echo "==> Checking shell script syntax..."
 for script in \
@@ -19,6 +19,7 @@ for script in \
 	"${ROOT_DIR}/iso/build-overlay.sh" \
 	"${ROOT_DIR}/iso/build-iso.sh" \
 	"${ROOT_DIR}/scripts/update-kernel.sh" \
+	"${ROOT_DIR}/configs/bin/werkos-multimedia-setup" \
 	"${ROOT_DIR}/scripts/verify-repo.sh"; do
 	bash -n "${script}"
 done
@@ -70,6 +71,7 @@ if command -v shellcheck >/dev/null 2>&1; then
 		"${ROOT_DIR}/configs/bin/werkos-update" \
 		"${ROOT_DIR}/configs/bin/werkos-game" \
 		"${ROOT_DIR}/configs/bin/werkos-secureboot" \
+		"${ROOT_DIR}/configs/bin/werkos-multimedia-setup" \
 		"${ROOT_DIR}/configs/bin/werkos-control-session"
 fi
 
