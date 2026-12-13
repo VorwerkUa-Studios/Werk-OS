@@ -177,7 +177,11 @@ case "${CMD}" in
 			echo "ERROR: Top-level mount path does not exist." >&2
 			exit 1
 		fi
-		TOP_LEVEL_MOUNT="$(CDPATH= cd "${TOP_LEVEL_MOUNT}" && pwd -P)"
+		TOP_LEVEL_MOUNT="$(
+			unset CDPATH
+			cd "${TOP_LEVEL_MOUNT}" || exit 1
+			pwd -P
+		)"
 		if [ "${TOP_LEVEL_MOUNT}" = "/" ] \
 			|| [ "$(findmnt -n -o FSTYPE --target "${TOP_LEVEL_MOUNT}")" != "btrfs" ] \
 			|| [ "$(findmnt -n -o FSROOT --target "${TOP_LEVEL_MOUNT}")" != "/" ]; then
@@ -260,7 +264,11 @@ case "${CMD}" in
 			echo "ERROR: The /boot mount path does not exist." >&2
 			exit 1
 		fi
-		BOOT_MOUNT="$(CDPATH= cd "${BOOT_MOUNT}" && pwd -P)"
+		BOOT_MOUNT="$(
+			unset CDPATH
+			cd "${BOOT_MOUNT}" || exit 1
+			pwd -P
+		)"
 		case "${BOOT_MOUNT}" in
 			"${TOP_LEVEL_MOUNT}"|"${TOP_LEVEL_MOUNT}"/*)
 				echo "ERROR: Mount /boot outside the Btrfs top-level path." >&2
