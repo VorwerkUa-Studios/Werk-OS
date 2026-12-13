@@ -111,8 +111,19 @@ class ReleaseConfigurationTests(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn("linux-werkos", profile)
-        self.assertIn("linux-werkos-headers", profile)
         self.assertIn("grub-x86_64-efi", profile)
+
+    def test_kernel_package_contains_headers_without_split_subpackage(self):
+        template = (ROOT / "overlay" / "srcpkgs" / "linux-werkos" / "template").read_text(
+            encoding="utf-8"
+        )
+        profile = (ROOT / "iso" / "profiles" / "werkos-universal.conf").read_text(
+            encoding="utf-8"
+        )
+        self.assertNotIn("linux-werkos-headers_package()", template)
+        self.assertNotIn("linux-werkos-headers", profile)
+        self.assertIn('vmkdir "usr/lib/modules/${kernver_full}"', template)
+        self.assertIn('vmkdir "usr/src/kernel-headers-${kernver_full}"', template)
 
     def test_online_installer_keeps_root_repository_argument(self):
         installer = (ROOT / "installer" / "werkos-install.sh").read_text(encoding="utf-8")

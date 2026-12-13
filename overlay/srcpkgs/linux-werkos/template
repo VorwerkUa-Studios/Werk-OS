@@ -82,14 +82,3 @@ do_install() {
 	vmkdir etc/kernel.d/post-install
 	vmkdir etc/kernel.d/post-remove
 }
-
-linux-werkos-headers_package() {
-	preserve=yes
-	nostrip=yes
-	noshlibprovides=yes
-	short_desc+=" - kernel headers for DKMS/out-of-tree modules"
-	pkg_install() {
-		vmove usr/src
-		vmove "usr/lib/modules/*/build"
-	}
-}

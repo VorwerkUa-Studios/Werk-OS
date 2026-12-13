@@ -27,10 +27,6 @@ if [ "${BUILD_KERNEL:-1}" = "1" ]; then
 		echo "ERROR: BUILD_KERNEL=1 requires a built linux-werkos package." >&2
 		exit 1
 	fi
-	if ! ls "${LOCAL_REPO}"/linux-werkos-headers-*_${WERKOS_ARCH}.xbps >/dev/null 2>&1; then
-		echo "ERROR: BUILD_KERNEL=1 requires a built linux-werkos-headers package." >&2
-		exit 1
-	fi
 fi
 
 mkdir -p "${WORK_DIR}" "${OUT_DIR}"
