@@ -1,0 +1,411 @@
+#!/usr/bin/python3
+import json
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import GLib, Gtk
+
+
+def run(command):
+    try:
+        return subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def firmware_mode():
+    return "uefi" if Path("/sys/firmware/efi").is_dir() else "bios"
+
+
+def disks():
+    result = run(["lsblk", "-J", "-d", "-n", "-o", "NAME,SIZE,MODEL,TYPE"])
+    if not result or result.returncode:
+        return []
+    try:
+        devices = json.loads(result.stdout).get("blockdevices", [])
+    except json.JSONDecodeError:
+        return []
+    found = []
+    for device in devices:
+        if device.get("type") == "disk" and device.get("name"):
+            name = f"/dev/{device['name']}"
+            model = (device.get("model") or "Disk").strip()
+            size = device.get("size") or ""
+            found.append((name, f"{name}  {size}  {model}".strip()))
+    return found
+
+
+def efi_partitions(disk):
+    result = run(["lsblk", "-J", "-n", "-o", "NAME,FSTYPE,PARTTYPE", disk])
+    if not result or result.returncode:
+        return []
+    try:
+        children = json.loads(result.stdout).get("blockdevices", [{}])[0].get("children", [])
+    except (json.JSONDecodeError, IndexError):
+        children = []
+    found = []
+    for child in children:
+        if (
+            (child.get("fstype") or "").lower() == "vfat"
+            and (child.get("parttype") or "").lower()
+            == "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
+        ):
+            found.append(f"/dev/{child['name']}")
+    return found
+
+
+def free_ranges(disk):
+    result = run(["parted", "-m", "-s", disk, "unit", "MiB", "print", "free"])
+    if not result or result.returncode:
+        return []
+    found = []
+    for line in result.stdout.splitlines():
+        fields = line.split(":")
+        if len(fields) < 6 or "free" not in fields[5].lower():
+            continue
+        try:
+            start = int(float(fields[1].replace("MiB", "").strip()))
+            end = int(float(fields[2].replace("MiB", "").strip()))
+        except (ValueError, IndexError):
+            continue
+        if end - start >= 67584:
+            found.append((start, end))
+    return found
+
+
+def zoneinfo_files():
+    root = Path("/usr/share/zoneinfo")
+    if not root.exists():
+        return ["Europe/Kyiv"]
+    found = []
+    for directory in ("Europe", "America", "Asia", "Africa", "Australia"):
+        base = root / directory
+        if not base.exists():
+            continue
+        for path in sorted(base.glob("*")):
+            if path.is_file():
+                found.append(path.relative_to(root).as_posix())
+    if "UTC" in (path.relative_to(root).as_posix() for path in root.glob("*") if path.is_file()):
+        found.insert(0, "UTC")
+    return found or ["Europe/Kyiv"]
+
+
+class InstallerWizard(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="WerkOS Installer")
+        self.set_default_size(760, 620)
+        self.set_border_width(18)
+        self.firmware = firmware_mode()
+        self.answer_file = None
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.add(root)
+
+        heading = Gtk.Label()
+        heading.set_markup("<big><b>Встановлення WerkOS</b></big>")
+        heading.set_xalign(0)
+        root.pack_start(heading, False, False, 0)
+
+        warning = Gtk.Label()
+        warning.set_xalign(0)
+        warning.set_line_wrap(True)
+        warning.set_markup(
+            "<b>Увага:</b> повне очищення диска видаляє всі дані назавжди. "
+            "Для dual boot попередньо звільніть у Windows або іншій ОС щонайменше 66 GiB."
+        )
+        root.pack_start(warning, False, False, 0)
+
+        notebook = Gtk.Notebook()
+        root.pack_start(notebook, True, True, 0)
+
+        self.install_page = self.make_install_page()
+        self.account_page = self.make_account_page()
+        notebook.append_page(self.install_page, Gtk.Label(label="1. Диск"))
+        notebook.append_page(self.account_page, Gtk.Label(label="2. Обліковий запис"))
+
+        self.summary = Gtk.Label()
+        self.summary.set_xalign(0)
+        self.summary.set_line_wrap(True)
+        root.pack_start(self.summary, False, False, 0)
+
+        actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        cancel = Gtk.Button(label="Скасувати")
+        cancel.connect("clicked", Gtk.main_quit)
+        install = Gtk.Button(label="Встановити WerkOS")
+        install.connect("clicked", self.start_install)
+        actions.pack_start(cancel, False, False, 0)
+        actions.pack_end(install, False, False, 0)
+        root.pack_end(actions, False, False, 0)
+
+        self.refresh_summary()
+
+    def row(self, label_text, control):
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        label = Gtk.Label(label=label_text)
+        label.set_xalign(0)
+        row.pack_start(label, True, True, 0)
+        row.pack_end(control, False, False, 0)
+        return row
+
+    def make_install_page(self):
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        page.set_border_width(14)
+
+        firmware = Gtk.Label(label=f"Режим firmware: {self.firmware.upper()}")
+        firmware.set_xalign(0)
+        page.pack_start(firmware, False, False, 0)
+
+        self.layout = Gtk.ComboBoxText()
+        self.layout.append("full_disk", "Повне очищення диска")
+        if self.firmware == "uefi":
+            self.layout.append("dualboot", "Dual boot без стискання Windows")
+        self.layout.set_active_id("full_disk")
+        page.pack_start(self.row("Встановлення", self.layout), False, False, 0)
+
+        self.mode = Gtk.ComboBoxText()
+        self.mode.append("offline", "Offline — із Live ISO")
+        self.mode.append("online", "Online — оновити пакети через XBPS")
+        self.mode.set_active_id("offline")
+        page.pack_start(self.row("Джерело пакетів", self.mode), False, False, 0)
+
+        self.disk = Gtk.ComboBoxText()
+        for path, label in disks():
+            self.disk.append(path, label)
+        if self.disk.get_model():
+            self.disk.set_active(0)
+        self.disk.connect("changed", self.refresh_dualboot)
+        page.pack_start(self.row("Цільовий диск", self.disk), False, False, 0)
+
+        self.esp = Gtk.ComboBoxText()
+        self.esp_row = self.row("EFI System Partition", self.esp)
+        page.pack_start(self.esp_row, False, False, 0)
+
+        self.range = Gtk.ComboBoxText()
+        self.range_row = self.row("Вільний простір", self.range)
+        page.pack_start(self.range_row, False, False, 0)
+
+        self.layout.connect("changed", self.refresh_dualboot)
+        self.mode.connect("changed", self.refresh_summary)
+        self.layout.connect("changed", self.refresh_summary)
+        self.disk.connect("changed", self.refresh_summary)
+        self.esp.connect("changed", self.refresh_summary)
+        self.range.connect("changed", self.refresh_summary)
+        self.refresh_dualboot()
+        return page
+
+    def refresh_dualboot(self, *_args):
+        enabled = (
+            self.layout.get_active_id() == "dualboot"
+            and self.firmware == "uefi"
+        )
+        self.esp_row.set_visible(enabled)
+        self.range_row.set_visible(enabled)
+        if not enabled:
+            self.refresh_summary()
+            return
+        disk = self.disk.get_active_id()
+        if not disk:
+            self.refresh_summary()
+            return
+        self.esp.remove_all()
+        for path in efi_partitions(disk):
+            self.esp.append(path, path)
+        if self.esp.get_model():
+            self.esp.set_active(0)
+        self.range.remove_all()
+        for start, end in free_ranges(disk):
+            value = f"{start}:{end}"
+            size = end - start
+            self.range.append(value, f"{start}-{end} MiB ({size // 1024} GiB)")
+        if self.range.get_model():
+            self.range.set_active(0)
+        self.refresh_summary()
+
+    def make_account_page(self):
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        page.set_border_width(14)
+
+        self.hostname = Gtk.Entry(text="werkos")
+        self.username = Gtk.Entry(text="gamer")
+        self.timezone = Gtk.ComboBoxText()
+        for zone in zoneinfo_files():
+            self.timezone.append(zone, zone)
+        if "Europe/Kyiv" in zoneinfo_files():
+            self.timezone.set_active_id("Europe/Kyiv")
+        elif self.timezone.get_model():
+            self.timezone.set_active(0)
+        self.luks_password = Gtk.Entry()
+        self.luks_password.set_visibility(False)
+        self.luks_password.set_input_purpose(Gtk.InputPurpose.PASSWORD)
+        self.luks_confirm = Gtk.Entry()
+        self.luks_confirm.set_visibility(False)
+        self.luks_confirm.set_input_purpose(Gtk.InputPurpose.PASSWORD)
+        self.user_password = Gtk.Entry()
+        self.user_password.set_visibility(False)
+        self.user_password.set_input_purpose(Gtk.InputPurpose.PASSWORD)
+
+        page.pack_start(self.row("Ім’я хоста", self.hostname), False, False, 0)
+        page.pack_start(self.row("Користувач", self.username), False, False, 0)
+        page.pack_start(self.row("Часовий пояс", self.timezone), False, False, 0)
+        page.pack_start(self.row("Пароль шифрування диска", self.luks_password), False, False, 0)
+        page.pack_start(self.row("Підтвердження LUKS2 пароля", self.luks_confirm), False, False, 0)
+        page.pack_start(self.row("Пароль користувача", self.user_password), False, False, 0)
+
+        for control in (
+            self.hostname,
+            self.username,
+            self.luks_password,
+            self.luks_confirm,
+            self.user_password,
+        ):
+            control.connect("changed", self.refresh_summary)
+        self.timezone.connect("changed", self.refresh_summary)
+        return page
+
+    def refresh_summary(self, *_args):
+        layout = self.layout.get_active_id() if hasattr(self, "layout") else "full_disk"
+        disk = self.disk.get_active_id() if hasattr(self, "disk") else None
+        mode = self.mode.get_active_id() if hasattr(self, "mode") else "offline"
+        username = self.username.get_text() if hasattr(self, "username") else ""
+        text = (
+            f"Формат: {layout}; режим: {mode}; диск: {disk or 'не вибрано'}; "
+            f"користувач: {username or 'не задано'}"
+        )
+        self.summary.set_text(text)
+
+    def show_error(self, message):
+        dialog = Gtk.MessageDialog(
+            transient_for=self,
+            flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.ERROR,
+            buttons=Gtk.ButtonsType.CLOSE,
+            text="Перевірте поля встановлення",
+        )
+        dialog.format_secondary_text(message)
+        dialog.run()
+        dialog.destroy()
+
+    def start_install(self, _button):
+        disk = self.disk.get_active_id()
+        hostname = self.hostname.get_text().strip()
+        username = self.username.get_text().strip()
+        timezone = self.timezone.get_active_id()
+        luks = self.luks_password.get_text()
+        luks_confirm = self.luks_confirm.get_text()
+        user_password = self.user_password.get_text()
+
+        if not disk:
+            self.show_error("Виберіть цільовий диск.")
+            return
+        if not hostname or len(hostname) > 253:
+            self.show_error("Вкажіть коректне ім’я хоста.")
+            return
+        if not username or len(username) > 32:
+            self.show_error("Вкажіть коректне ім’я користувача.")
+            return
+        if not timezone:
+            self.show_error("Виберіть часовий пояс.")
+            return
+        if not luks or luks != luks_confirm:
+            self.show_error("Пароль LUKS2 порожній або не повторений.")
+            return
+        if not user_password:
+            self.show_error("Вкажіть пароль користувача.")
+            return
+
+        layout = self.layout.get_active_id()
+        esp = self.esp.get_active_id() if layout == "dualboot" else ""
+        range_value = self.range.get_active_id() if layout == "dualboot" else ""
+        range_start = ""
+        range_end = ""
+        if layout == "dualboot":
+            if not esp or not range_value:
+                self.show_error("Для dual boot виберіть ESP та вільний діапазон.")
+                return
+            range_start, range_end = range_value.split(":", 1)
+
+        dialog = Gtk.MessageDialog(
+            transient_for=self,
+            flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.WARNING,
+            buttons=Gtk.ButtonsType.YES_NO,
+            text="Підтвердити встановлення",
+        )
+        if layout == "full_disk":
+            secondary = f"УСІ ДАНІ НА {disk} БУДУТЬ ВИДАЛЕНІ. Продовжити?"
+        else:
+            secondary = f"WerkOS буде записано на вільний простір {disk}; Windows partition не змінюватиметься. Продовжити?"
+        dialog.format_secondary_text(secondary)
+        response = dialog.run()
+        dialog.destroy()
+        if response != Gtk.ResponseType.YES:
+            return
+
+        answer = {
+            "layout": layout,
+            "mode": self.mode.get_active_id(),
+            "disk": disk,
+            "esp": esp,
+            "range_start": range_start,
+            "range_end": range_end,
+            "confirmed": "YES",
+            "hostname": hostname,
+            "username": username,
+            "timezone": timezone,
+            "lukspass": luks,
+            "userpass": user_password,
+        }
+
+        fd, self.answer_file = tempfile.mkstemp(prefix="werkos-installer-", suffix=".json")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as source:
+                json.dump(answer, source, ensure_ascii=False)
+                source.flush()
+                os.fsync(source.fileno())
+            os.chmod(self.answer_file, 0o600)
+        except OSError as error:
+            self.show_error(str(error))
+            return
+
+        try:
+            subprocess.Popen(
+                ["foot", "-e", "pkexec", "werkos-install", "--answers", self.answer_file]
+            )
+            self.status_text = "Встановлення запущене в терміналі."
+            self.hide()
+            GLib.timeout_add_seconds(1, Gtk.main_quit)
+        except OSError as error:
+            self.show_error(str(error))
+
+
+def main():
+    if os.geteuid() == 0:
+        dialog = Gtk.MessageDialog(
+            message_type=Gtk.MessageType.ERROR,
+            buttons=Gtk.ButtonsType.CLOSE,
+            text="Запускайте графічний інсталятор без sudo",
+        )
+        dialog.format_secondary_text("Використовуйте програму з Live-сесії; права потрібні лише для самого запису диска.")
+        dialog.run()
+        return 1
+
+    window = InstallerWizard()
+    window.connect("destroy", Gtk.main_quit)
+    window.show_all()
+    Gtk.main()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

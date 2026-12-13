@@ -7,6 +7,11 @@ if [ "$(id -u)" -ne 0 ]; then
 	exit 1
 fi
 
+ANSWERS_FILE=""
+if [ "${1:-}" = "--answers" ] && [ -n "${2:-}" ]; then
+	ANSWERS_FILE="$2"
+fi
+
 MNT="/mnt"
 INSTALL_CONFIG_FILE=""
 REPO_UPSTREAM="${WERKOS_REPO_UPSTREAM:-https://repo-default.voidlinux.org/current}"
@@ -28,6 +33,21 @@ detect_cipher() {
 	else
 		# Faster software crypto on older CPUs without AES-NI
 		echo "xchacha12,aes-adiantum-plain64:256"
+	fi
+}
+
+answer_value() {
+	local key="$1"
+	if [ -n "${ANSWERS_FILE}" ]; then
+		python3 - "$ANSWERS_FILE" "${key}" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], "r", encoding="utf-8") as source:
+	answer = json.load(source)
+value = answer.get(sys.argv[2], "")
+print(value if value is not None else "")
+PY
 	fi
 }
 
@@ -59,6 +79,9 @@ partition_path_by_name() {
 
 cleanup() {
 	set +e
+	if [ -n "${ANSWERS_FILE}" ] && [ -f "${ANSWERS_FILE}" ]; then
+		rm -f "${ANSWERS_FILE}"
+	fi
 	if [ -n "${INSTALL_CONFIG_FILE}" ]; then
 		rm -f "${INSTALL_CONFIG_FILE}"
 	fi
@@ -73,6 +96,40 @@ CIPHER="${CIPHER_SPEC%%:*}"
 KEYSIZE="${CIPHER_SPEC##*:}"
 INSTALL_LAYOUT="full_disk"
 EFI_PART=""
+
+if [ -n "${ANSWERS_FILE}" ]; then
+	INSTALL_LAYOUT="$(answer_value layout)"
+	INSTALL_MODE="$(answer_value mode)"
+	DISK="$(answer_value disk)"
+	EFI_PART="$(answer_value esp)"
+	DUALBOOT_FREE_START="$(answer_value range_start)"
+	DUALBOOT_FREE_END="$(answer_value range_end)"
+	CONFIRM="$(answer_value confirmed)"
+	HOSTNAME="$(answer_value hostname)"
+	USERNAME="$(answer_value username)"
+	TIMEZONE="$(answer_value timezone)"
+	LUKS_PASS="$(answer_value lukspass)"
+	LUKS_PASS2="${LUKS_PASS}"
+	USER_PASS="$(answer_value userpass)"
+
+	case "${INSTALL_LAYOUT}" in
+		full_disk|dualboot) ;;
+		*) echo "ERROR: Invalid installer layout in answer file." >&2; exit 1 ;;
+	esac
+	case "${INSTALL_MODE}" in
+		offline|online) ;;
+		*) echo "ERROR: Invalid installer mode in answer file." >&2; exit 1 ;;
+	esac
+	if [ "${INSTALL_LAYOUT}" = "dualboot" ]; then
+		if [ -z "${EFI_PART}" ] \
+			|| ! [[ "${DUALBOOT_FREE_START}" =~ ^[0-9]+$ ]] \
+			|| ! [[ "${DUALBOOT_FREE_END}" =~ ^[0-9]+$ ]]; then
+			echo "ERROR: Dual boot answer file is missing ESP or free-range values." >&2
+			exit 1
+		fi
+		DUALBOOT_BOOT_END="$((DUALBOOT_FREE_START + 1024))"
+	fi
+else
 
 echo "=========================================="
 echo " WerkOS Universal Installer (Void Linux)  "
@@ -108,10 +165,13 @@ if [ "${INSTALL_CHOICE:-1}" = "2" ] || [ "${1:-}" = "--online" ]; then
 fi
 echo "Install mode  : ${INSTALL_MODE}"
 echo ""
+fi
 lsblk -d -p -n -o NAME,SIZE,MODEL
 echo ""
 
-read -r -p "Target disk (e.g. /dev/nvme0n1 or /dev/sda): " DISK
+if [ -z "${ANSWERS_FILE}" ]; then
+	read -r -p "Target disk (e.g. /dev/nvme0n1 or /dev/sda): " DISK
+fi
 if [ ! -b "${DISK}" ]; then
 	echo "ERROR: '${DISK}' is not a valid block device." >&2
 	exit 1
@@ -120,7 +180,7 @@ if [ "$(lsblk -dnro TYPE "${DISK}")" != "disk" ]; then
 	echo "ERROR: Select a whole disk, not a partition or mapped device." >&2
 	exit 1
 fi
-if [ "${INSTALL_LAYOUT}" = "dualboot" ]; then
+if [ "${INSTALL_LAYOUT}" = "dualboot" ] && [ -z "${ANSWERS_FILE}" ]; then
 	if ! parted -m -s "${DISK}" print | grep -qi ':gpt:'; then
 		echo "ERROR: Dual boot requires a GPT-partitioned disk." >&2
 		exit 1
@@ -256,44 +316,56 @@ else
 	echo "WerkOS will create a 1 GiB boot partition and a LUKS2 root partition"
 	echo "only inside the selected unallocated range. Windows partitions will not be resized."
 fi
-read -r -p "Type YES to continue: " CONFIRM
+if [ -z "${ANSWERS_FILE}" ]; then
+	read -r -p "Type YES to continue: " CONFIRM
+fi
 if [ "${CONFIRM}" != "YES" ]; then
 	echo "Aborted."
 	exit 1
 fi
 
-read -r -p "Hostname [werkos]: " HOSTNAME
+if [ -z "${ANSWERS_FILE}" ]; then
+	read -r -p "Hostname [werkos]: " HOSTNAME
+fi
 HOSTNAME="${HOSTNAME:-werkos}"
 if [ "${#HOSTNAME}" -gt 253 ] || ! [[ "${HOSTNAME}" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$ ]]; then
 	echo "ERROR: Hostname must contain valid DNS labels (letters, digits, and internal hyphens)." >&2
 	exit 1
 fi
 
-read -r -p "Username [gamer]: " USERNAME
+if [ -z "${ANSWERS_FILE}" ]; then
+	read -r -p "Username [gamer]: " USERNAME
+fi
 USERNAME="${USERNAME:-gamer}"
 if [ "${#USERNAME}" -gt 32 ] || ! [[ "${USERNAME}" =~ ^[a-z_][a-z0-9_-]*$ ]]; then
 	echo "ERROR: Username must start with a lowercase letter or underscore and use only lowercase letters, digits, '_' or '-'."
 	exit 1
 fi
 
-read -r -p "Timezone [Europe/Kyiv]: " TIMEZONE
+if [ -z "${ANSWERS_FILE}" ]; then
+	read -r -p "Timezone [Europe/Kyiv]: " TIMEZONE
+fi
 TIMEZONE="${TIMEZONE:-Europe/Kyiv}"
 if [[ "${TIMEZONE}" = /* || "${TIMEZONE}" = *..* ]] || [ ! -f "/usr/share/zoneinfo/${TIMEZONE}" ]; then
 	echo "ERROR: Select a valid timezone from /usr/share/zoneinfo." >&2
 	exit 1
 fi
 
-read -r -s -p "LUKS2 disk encryption passphrase: " LUKS_PASS
-echo ""
-read -r -s -p "Confirm LUKS2 passphrase: " LUKS_PASS2
-echo ""
+if [ -z "${ANSWERS_FILE}" ]; then
+	read -r -s -p "LUKS2 disk encryption passphrase: " LUKS_PASS
+	echo ""
+	read -r -s -p "Confirm LUKS2 passphrase: " LUKS_PASS2
+	echo ""
+fi
 if [ -z "${LUKS_PASS}" ] || [ "${LUKS_PASS}" != "${LUKS_PASS2}" ]; then
 	echo "ERROR: Passphrases do not match or are empty." >&2
 	exit 1
 fi
 
-read -r -s -p "User password for '${USERNAME}': " USER_PASS
-echo ""
+if [ -z "${ANSWERS_FILE}" ]; then
+	read -r -s -p "User password for '${USERNAME}': " USER_PASS
+	echo ""
+fi
 if [ -z "${USER_PASS}" ]; then
 	echo "ERROR: User password cannot be empty." >&2
 	exit 1

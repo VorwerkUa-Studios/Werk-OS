@@ -6,6 +6,21 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReleaseConfigurationTests(unittest.TestCase):
+    def test_graphical_installer_is_packaged_and_can_pass_answers(self):
+        gui = (ROOT / "configs" / "bin" / "werkos-install-gui").read_text(encoding="utf-8")
+        installer = (ROOT / "installer" / "werkos-install.sh").read_text(encoding="utf-8")
+        desktop = (ROOT / "configs" / "desktop" / "applications" / "werkos-installer.desktop").read_text(
+            encoding="utf-8"
+        )
+        template = (ROOT / "overlay" / "srcpkgs" / "werkos-control" / "template").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('--answers', installer)
+        self.assertIn('ANSWERS_FILE', installer)
+        self.assertIn('werkos-install-gui', template)
+        self.assertIn('Exec=werkos-install-gui', desktop)
+        self.assertIn('werkos-install', gui)
+
     def test_installation_guide_covers_ventoy_and_full_install_flow(self):
         guide = (ROOT / "INSTALL.md").read_text(encoding="utf-8")
         self.assertIn("Ventoy USB", guide)

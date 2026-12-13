@@ -58,8 +58,7 @@ WerkOS requires:
 
 After the Live ISO boots:
 
-1. Open a terminal.
-2. Run:
+Open **Встановлення WerkOS** from the application menu. You can also open the CLI installer:
 
 ```sh
 sudo werkos-install

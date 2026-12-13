@@ -54,7 +54,9 @@ mkdir -p "${CONTROL_FILES}"
 cp -a "${ROOT_DIR}/configs/bin/werkos-control" "${CONTROL_FILES}/"
 cp -a "${ROOT_DIR}/configs/bin/werkos-control-session" "${CONTROL_FILES}/"
 cp -a "${ROOT_DIR}/configs/bin/werkos-control-system" "${CONTROL_FILES}/"
+cp -a "${ROOT_DIR}/configs/bin/werkos-install-gui" "${CONTROL_FILES}/"
 cp -a "${ROOT_DIR}/configs/desktop/applications/werkos-control.desktop" "${CONTROL_FILES}/"
+cp -a "${ROOT_DIR}/configs/desktop/applications/werkos-installer.desktop" "${CONTROL_FILES}/"
 
 # Inherit Void's latest x86_64-dotconfig so all GPU, Wi-Fi, and storage drivers are enabled
 VOID_DOTCFG="$(find "${VOID_PKGS_DIR}/srcpkgs" -maxdepth 3 -path '*/linux*/files/x86_64-dotconfig' | sort -V | tail -n1 || true)"

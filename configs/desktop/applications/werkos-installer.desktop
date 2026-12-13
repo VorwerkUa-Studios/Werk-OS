@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=WerkOS Installer
+Name[uk]=Встановлення WerkOS
+Comment=Graphical installer for WerkOS
+Comment[uk]=Графічний майстер встановлення WerkOS
+Exec=werkos-install-gui
+Icon=werkos-logo
+Terminal=false
+Categories=System;Utility;
+StartupNotify=true

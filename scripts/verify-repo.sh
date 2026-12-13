@@ -43,6 +43,8 @@ python3 -c 'import ast,sys; ast.parse(open(sys.argv[1], encoding="utf-8").read()
 	"${ROOT_DIR}/configs/bin/werkos-control"
 python3 -c 'import ast,sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' \
 	"${ROOT_DIR}/configs/bin/werkos-control-system"
+python3 -c 'import ast,sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' \
+	"${ROOT_DIR}/configs/bin/werkos-install-gui"
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s "${ROOT_DIR}/tests" -p 'test_*.py'
 
 echo "==> Checking xbps-src templates (xbps-src sources templates in bash)..."
