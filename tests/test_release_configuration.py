@@ -6,6 +6,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReleaseConfigurationTests(unittest.TestCase):
+    def test_kernel_headers_build_symlink_directory_exists(self):
+        template = (ROOT / "overlay" / "srcpkgs" / "linux-werkos" / "template").read_text(
+            encoding="utf-8"
+        )
+        module_directory = 'vmkdir "usr/lib/modules/${kernver_full}"'
+        self.assertIn(module_directory, template)
+        symlink_line = 'ln -s "/usr/src/kernel-headers-${kernver_full}" "${DESTDIR}/usr/lib/modules/${kernver_full}/build"'
+        self.assertLess(template.index(module_directory), template.index(symlink_line))
+
     def test_control_center_has_hardware_monitor_and_lighting(self):
         control = (ROOT / "configs" / "bin" / "werkos-control").read_text(encoding="utf-8")
         base = (ROOT / "overlay" / "srcpkgs" / "werkos-base" / "template").read_text(

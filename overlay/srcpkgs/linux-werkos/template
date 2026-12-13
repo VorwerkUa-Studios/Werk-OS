@@ -75,6 +75,7 @@ do_install() {
 		mkdir -p "${hdrdest}/arch"
 		cp -a arch/x86 "${hdrdest}/arch/"
 	}
+	vmkdir "usr/lib/modules/${kernver_full}"
 	ln -s "/usr/src/kernel-headers-${kernver_full}" "${DESTDIR}/usr/lib/modules/${kernver_full}/build"
 
 	# Required by Void kernel-hooks
