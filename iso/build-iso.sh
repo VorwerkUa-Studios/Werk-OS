@@ -23,7 +23,7 @@ if [ ! -d "${LOCAL_REPO}" ]; then
 fi
 
 if [ "${BUILD_KERNEL:-1}" = "1" ]; then
-	if ! ls "${LOCAL_REPO}"/linux-werkos-*_${WERKOS_ARCH}.xbps >/dev/null 2>&1; then
+	if ! ls "${LOCAL_REPO}"/linux-werkos-*.${WERKOS_ARCH}.xbps >/dev/null 2>&1; then
 		echo "ERROR: BUILD_KERNEL=1 requires a built linux-werkos package." >&2
 		exit 1
 	fi

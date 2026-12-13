@@ -6,6 +6,17 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReleaseConfigurationTests(unittest.TestCase):
+    def test_iso_kernel_package_check_matches_xbps_filename(self):
+        build_iso = (ROOT / "iso" / "build-iso.sh").read_text(encoding="utf-8")
+        self.assertIn(
+            'ls "${LOCAL_REPO}"/linux-werkos-*.${WERKOS_ARCH}.xbps',
+            build_iso,
+        )
+        self.assertNotIn(
+            'linux-werkos-*_${WERKOS_ARCH}.xbps',
+            build_iso,
+        )
+
     def test_default_wallpaper_prefers_minecraft_pixel_nebula(self):
         labwc = (ROOT / "configs" / "desktop" / "labwc" / "autostart").read_text(
             encoding="utf-8"
