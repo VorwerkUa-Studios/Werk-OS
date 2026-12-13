@@ -1,8 +1,14 @@
 #!/bin/sh
 # WerkOS Labwc (Wayland) autostart
 
-# Apply WerkOS golden-amber branding wallpaper (fallback to dark obsidian color)
-if [ -f /usr/share/backgrounds/werkos/werkos-wallpaper.jpg ]; then
+# Apply the WerkOS pixel-nebula wallpaper (fallback to SVG/JPG or dark obsidian)
+if [ -f /usr/share/backgrounds/werkos/werkos-minecraft-nebula.svg ]; then
+	swaybg -i /usr/share/backgrounds/werkos/werkos-minecraft-nebula.svg -m fill >/dev/null 2>&1 &
+elif [ -f /usr/share/backgrounds/werkos/werkos-nebula.svg ]; then
+	swaybg -i /usr/share/backgrounds/werkos/werkos-nebula.svg -m fill >/dev/null 2>&1 &
+elif [ -f /usr/share/backgrounds/werkos/werkos-wallpaper.svg ]; then
+	swaybg -i /usr/share/backgrounds/werkos/werkos-wallpaper.svg -m fill >/dev/null 2>&1 &
+elif [ -f /usr/share/backgrounds/werkos/werkos-wallpaper.jpg ]; then
 	swaybg -i /usr/share/backgrounds/werkos/werkos-wallpaper.jpg -m fill >/dev/null 2>&1 &
 else
 	swaybg -c '#120e0a' >/dev/null 2>&1 &

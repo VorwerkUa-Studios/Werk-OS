@@ -56,7 +56,9 @@ systray_padding = 4 2 6
 systray_icon_size = 18
 
 # Clock
-time1_format = %H:%M  %d.%m.%Y
+time1_format = %H:%M
+time2_format = %d.%m.%Y
 time1_font = Noto Sans Bold 10
+time2_font = Noto Sans 9
 clock_font_color = #ffd166 100
 clock_padding = 8 2

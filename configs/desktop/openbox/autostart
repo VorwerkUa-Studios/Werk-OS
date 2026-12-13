@@ -1,7 +1,13 @@
 #!/bin/sh
 # WerkOS Openbox (X11 fallback) autostart
 
-if [ -f /usr/share/backgrounds/werkos/werkos-wallpaper.jpg ] && command -v feh >/dev/null 2>&1; then
+if [ -f /usr/share/backgrounds/werkos/werkos-minecraft-nebula.svg ] && command -v feh >/dev/null 2>&1; then
+	feh --bg-fill /usr/share/backgrounds/werkos/werkos-minecraft-nebula.svg >/dev/null 2>&1 &
+elif [ -f /usr/share/backgrounds/werkos/werkos-nebula.svg ] && command -v feh >/dev/null 2>&1; then
+	feh --bg-fill /usr/share/backgrounds/werkos/werkos-nebula.svg >/dev/null 2>&1 &
+elif [ -f /usr/share/backgrounds/werkos/werkos-wallpaper.svg ] && command -v feh >/dev/null 2>&1; then
+	feh --bg-fill /usr/share/backgrounds/werkos/werkos-wallpaper.svg >/dev/null 2>&1 &
+elif [ -f /usr/share/backgrounds/werkos/werkos-wallpaper.jpg ] && command -v feh >/dev/null 2>&1; then
 	feh --bg-fill /usr/share/backgrounds/werkos/werkos-wallpaper.jpg >/dev/null 2>&1 &
 else
 	xsetroot -solid '#120e0a' >/dev/null 2>&1 &

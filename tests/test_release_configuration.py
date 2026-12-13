@@ -6,6 +6,70 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReleaseConfigurationTests(unittest.TestCase):
+    def test_default_wallpaper_prefers_minecraft_pixel_nebula(self):
+        labwc = (ROOT / "configs" / "desktop" / "labwc" / "autostart").read_text(
+            encoding="utf-8"
+        )
+        openbox = (ROOT / "configs" / "desktop" / "openbox" / "autostart").read_text(
+            encoding="utf-8"
+        )
+        template = (ROOT / "overlay" / "srcpkgs" / "werkos-configs" / "template").read_text(
+            encoding="utf-8"
+        )
+        nebula = ROOT / "assets" / "branding" / "werkos-minecraft-nebula.svg"
+        self.assertTrue(nebula.exists())
+        self.assertIn("werkos-minecraft-nebula.svg", labwc)
+        self.assertIn("werkos-minecraft-nebula.svg", openbox)
+        self.assertIn("werkos-minecraft-nebula.svg", template)
+        self.assertIn(
+            "feh --bg-fill /usr/share/backgrounds/werkos/werkos-minecraft-nebula.svg",
+            openbox,
+        )
+
+    def test_default_wallpaper_prefers_generated_amber_nebula(self):
+        labwc = (ROOT / "configs" / "desktop" / "labwc" / "autostart").read_text(
+            encoding="utf-8"
+        )
+        openbox = (ROOT / "configs" / "desktop" / "openbox" / "autostart").read_text(
+            encoding="utf-8"
+        )
+        template = (ROOT / "overlay" / "srcpkgs" / "werkos-configs" / "template").read_text(
+            encoding="utf-8"
+        )
+        nebula = ROOT / "assets" / "branding" / "werkos-nebula.svg"
+        self.assertTrue(nebula.exists())
+        self.assertIn("werkos-nebula.svg", labwc)
+        self.assertIn("werkos-nebula.svg", openbox)
+        self.assertIn("werkos-nebula.svg", template)
+
+    def test_default_wallpaper_prefers_supplied_svg(self):
+        labwc = (ROOT / "configs" / "desktop" / "labwc" / "autostart").read_text(
+            encoding="utf-8"
+        )
+        openbox = (ROOT / "configs" / "desktop" / "openbox" / "autostart").read_text(
+            encoding="utf-8"
+        )
+        template = (ROOT / "overlay" / "srcpkgs" / "werkos-configs" / "template").read_text(
+            encoding="utf-8"
+        )
+        wallpaper = ROOT / "assets" / "branding" / "werkos-wallpaper.svg"
+        self.assertTrue(wallpaper.exists())
+        self.assertIn("werkos-wallpaper.svg", labwc)
+        self.assertIn("werkos-wallpaper.svg", openbox)
+        self.assertIn("werkos-wallpaper.svg", template)
+        self.assertLess(labwc.index("werkos-wallpaper.svg"), labwc.index("werkos-wallpaper.jpg"))
+
+    def test_waybar_uses_compact_icon_tray_and_two_line_clock(self):
+        config = (ROOT / "configs" / "desktop" / "waybar" / "config.jsonc").read_text(
+            encoding="utf-8"
+        )
+        for removed_module in ('"cpu"', '"memory"', '"temperature"'):
+            self.assertNotIn(removed_module, config)
+        self.assertIn('"pulseaudio"', config)
+        self.assertIn('"network"', config)
+        self.assertIn('"battery"', config)
+        self.assertIn('"{:%H:%M}\\n{:%d.%m.%Y}"', config)
+
     def test_kernel_headers_build_symlink_directory_exists(self):
         template = (ROOT / "overlay" / "srcpkgs" / "linux-werkos" / "template").read_text(
             encoding="utf-8"

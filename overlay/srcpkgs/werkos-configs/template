@@ -57,6 +57,9 @@ do_install() {
 	vinstall "${FILESDIR}/branding/werkos-logo.png" 644 usr/share/pixmaps
 	vinstall "${FILESDIR}/branding/werkos-logo.png" 644 usr/share/icons/hicolor/256x256/apps
 	vinstall "${FILESDIR}/branding/werkos-wallpaper.jpg" 644 usr/share/backgrounds/werkos
+	vinstall "${FILESDIR}/branding/werkos-wallpaper.svg" 644 usr/share/backgrounds/werkos
+	vinstall "${FILESDIR}/branding/werkos-nebula.svg" 644 usr/share/backgrounds/werkos
+	vinstall "${FILESDIR}/branding/werkos-minecraft-nebula.svg" 644 usr/share/backgrounds/werkos
 	vinstall "${FILESDIR}/desktop/theme/WerkOS-Amber/openbox-3/themerc" 644 usr/share/themes/WerkOS-Amber/openbox-3
 	vinstall "${FILESDIR}/desktop/sessions/werkos-labwc.desktop" 644 usr/share/wayland-sessions
 	vinstall "${FILESDIR}/desktop/sessions/werkos-openbox.desktop" 644 usr/share/xsessions

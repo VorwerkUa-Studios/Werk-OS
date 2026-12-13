@@ -73,9 +73,6 @@ window#waybar {
 
 /* Right-side Windows-like system tray & clock */
 #tray,
-#cpu,
-#memory,
-#temperature,
 #pulseaudio,
 #network,
 #battery,
@@ -88,10 +85,27 @@ window#waybar {
   color: #e8dfd1;
 }
 
+#pulseaudio,
+#network,
+#battery {
+  min-width: 34px;
+  max-width: 34px;
+  justify-content: center;
+  text-align: center;
+  padding-left: 0;
+  padding-right: 0;
+  font-size: 16px;
+}
+
 #clock {
   margin-right: 6px;
   color: #ffd166;
   font-weight: 600;
+  min-width: 72px;
+  line-height: 13px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+  text-align: center;
 }
 
 #temperature.critical,
