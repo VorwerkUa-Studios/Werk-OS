@@ -23,6 +23,7 @@ class ReleaseConfigurationTests(unittest.TestCase):
 
     def test_installation_guide_covers_ventoy_and_full_install_flow(self):
         guide = (ROOT / "INSTALL.md").read_text(encoding="utf-8")
+        ukrainian_guide = (ROOT / "INSTALL.uk.md").read_text(encoding="utf-8")
         self.assertIn("Ventoy USB", guide)
         self.assertIn("sha256sum", guide)
         self.assertIn("sudo werkos-install", guide)
@@ -31,6 +32,9 @@ class ReleaseConfigurationTests(unittest.TestCase):
         self.assertIn("Enable Secure Boot", guide)
         self.assertIn("sbctl create-keys", guide)
         self.assertIn("werkos-secureboot configure-dkms", guide)
+        self.assertIn("Посібник із встановлення WerkOS", ukrainian_guide)
+        self.assertIn("Встановлення WerkOS", ukrainian_guide)
+        self.assertIn("Увімкнення Secure Boot", ukrainian_guide)
 
     def test_build_workflow_caches_linux_kernel_package(self):
         workflow = (ROOT / ".github" / "workflows" / "build-packages-and-iso.yml").read_text(

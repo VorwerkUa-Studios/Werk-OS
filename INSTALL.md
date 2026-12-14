@@ -1,5 +1,7 @@
 # WerkOS installation guide
 
+**Українська версія:** [INSTALL.uk.md](./INSTALL.uk.md)
+
 This guide describes installing WerkOS from the official Live ISO on UEFI or BIOS hardware.
 
 ## 1. Prepare the Ventoy USB
