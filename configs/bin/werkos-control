@@ -18,12 +18,14 @@ USER_DEFAULTS = {
     "MANGOHUD": "0",
     "LOW_LATENCY_AUDIO": "0",
     "POWER_PROFILE": "balanced",
+    "ACCENT": "#f5b027",
 }
 USER_VALUES = {
     "GAMEMODE": {"0", "1"},
     "MANGOHUD": {"0", "1"},
     "LOW_LATENCY_AUDIO": {"0", "1"},
     "POWER_PROFILE": {"balanced", "performance", "power-saver"},
+    "ACCENT": set(),
 }
 SERVICE_NAMES = {
     "scx": "werkos-scx",
@@ -46,7 +48,12 @@ def load_user_settings():
         if not line or line.startswith("#"):
             continue
         key, separator, value = line.partition("=")
-        if not separator or key not in USER_VALUES or value not in USER_VALUES[key]:
+        if not separator or key not in USER_VALUES:
+            raise ValueError(f"Некоректне налаштування у {USER_SETTINGS}:{line_number}")
+        if key == "ACCENT":
+            if not re.fullmatch(r"#[0-9A-Fa-f]{6}", value):
+                raise ValueError(f"Некоректне налаштування у {USER_SETTINGS}:{line_number}")
+        elif value not in USER_VALUES[key]:
             raise ValueError(f"Некоректне налаштування у {USER_SETTINGS}:{line_number}")
         settings[key] = value
     return settings
@@ -424,6 +431,46 @@ class WerkOSControl(Gtk.Window):
         screen_box.pack_start(self.backlight_scale, False, False, 0)
         page.pack_start(screen_frame, False, False, 0)
 
+        accent_frame = Gtk.Frame(label=" Акцент усієї системи ")
+        accent_frame.set_shadow_type(Gtk.ShadowType.IN)
+        accent_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        accent_box.set_border_width(12)
+        accent_frame.add(accent_box)
+
+        accent_note = Gtk.Label(
+            label="Колір змінює виділення панелі, меню, кнопок, вікон, теми GTK і сповіщень."
+        )
+        accent_note.set_xalign(0)
+        accent_note.set_line_wrap(True)
+        accent_box.pack_start(accent_note, False, False, 0)
+
+        self.accent_color = Gtk.ColorChooserWidget()
+        self.accent_color.set_use_alpha(False)
+        self.accent_color.set_show_editor(True)
+        accent_rgba = Gdk.RGBA()
+        accent_value = self.settings.get("ACCENT", "#f5b027")
+        try:
+            if not accent_rgba.parse(accent_value):
+                accent_rgba.parse("#f5b027")
+        except AttributeError:
+            accent_rgba.parse("#f5b027")
+        accent_rgba.alpha = 1
+        self.accent_color.set_rgba(accent_rgba)
+        accent_box.pack_start(self.accent_color, False, False, 0)
+
+        accent_actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        amber = Gtk.Button(label="WerkOS Amber")
+        amber.connect("clicked", self.apply_accent_preset, "#f5b027")
+        reset = Gtk.Button(label="Скинути")
+        reset.connect("clicked", self.apply_accent_preset, "#f5b027")
+        apply = Gtk.Button(label="Застосувати акцент")
+        apply.connect("clicked", self.apply_system_accent)
+        accent_actions.pack_start(amber, True, True, 0)
+        accent_actions.pack_start(reset, True, True, 0)
+        accent_actions.pack_start(apply, True, True, 0)
+        accent_box.pack_start(accent_actions, False, False, 0)
+        page.pack_start(accent_frame, False, False, 0)
+
         rgb_frame = Gtk.Frame(label=" RGB-підсвітка ")
         rgb_frame.set_shadow_type(Gtk.ShadowType.IN)
         rgb_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -663,6 +710,106 @@ class WerkOSControl(Gtk.Window):
         detail_parts.append("Оновлення кожні 2 секунди.")
         self.hardware_details.set_text(" · ".join(detail_parts))
         return GLib.SOURCE_CONTINUE
+
+    def apply_accent_preset(self, _button, accent):
+        rgba = Gdk.RGBA()
+        if not rgba.parse(accent):
+            return
+        rgba.alpha = 1
+        self.accent_color.set_rgba(rgba)
+
+    def apply_system_accent(self, _button):
+        rgba = self.accent_color.get_rgba()
+        accent = "#{:02X}{:02X}{:02X}".format(
+            round(rgba.red * 255),
+            round(rgba.green * 255),
+            round(rgba.blue * 255),
+        ).lower()
+        try:
+            result = subprocess.run(
+                ["pkexec", HELPER, "set", f"accent={accent}"],
+                capture_output=True,
+                text=True,
+                timeout=20,
+                check=False,
+            )
+            if result.returncode:
+                raise RuntimeError(result.stderr.strip() or "Не вдалося застосувати акцент.")
+            self.apply_live_accent(accent)
+            updated = self.settings.copy()
+            updated["ACCENT"] = accent
+            save_user_settings(updated)
+            self.settings = updated
+            self.status_label.set_text(f"Акцент системи: {accent}.")
+        except (OSError, subprocess.TimeoutExpired, RuntimeError) as error:
+            self.show_error(str(error))
+
+    def apply_live_accent(self, accent):
+        r = int(accent[1:3], 16)
+        g = int(accent[3:5], 16)
+        b = int(accent[5:7], 16)
+        light = "#" + "".join(
+            f"{min(255, channel + 34):02x}" for channel in (r, g, b)
+        )
+        selection = "#" + "".join(
+            f"{max(18, channel // 3):02x}" for channel in (r, g, b)
+        )
+        old_accent = self.settings.get("ACCENT", "#f5b027").lower()
+        old_light = "#" + "".join(
+            f"{min(255, channel + 34):02x}"
+            for channel in (
+                int(old_accent[1:3], 16),
+                int(old_accent[3:5], 16),
+                int(old_accent[5:7], 16),
+            )
+        )
+        replacements = {
+            old_accent: accent,
+            old_light: light,
+            "#ffd166": light,
+            "#f5b027": accent,
+            "#38260f": selection,
+        }
+        paths = (
+            CONFIG_HOME / "gtk-3.0" / "gtk.css",
+            CONFIG_HOME / "gtk-4.0" / "gtk.css",
+            CONFIG_HOME / "waybar" / "style.css",
+            CONFIG_HOME / "fuzzel" / "fuzzel.ini",
+            CONFIG_HOME / "mako" / "config",
+            CONFIG_HOME / "foot" / "foot.ini",
+            CONFIG_HOME / "tint2" / "tint2rc",
+            CONFIG_HOME / "openbox" / "rc.xml",
+        )
+        for path in paths:
+            if not path.exists():
+                continue
+            content = path.read_text(encoding="utf-8")
+            for old_value, new_value in replacements.items():
+                content = content.replace(old_value, new_value)
+            content = content.replace("245, 176, 39", f"{r}, {g}, {b}")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+
+        theme_dir = CONFIG_HOME.parent / ".themes" / "WerkOS-Amber" / "openbox-3"
+        theme_dir.mkdir(parents=True, exist_ok=True)
+        system_theme = Path("/usr/share/themes/WerkOS-Amber/openbox-3/themerc")
+        if system_theme.exists():
+            theme_dir.joinpath("themerc").write_text(
+                system_theme.read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+
+        for command in (
+            ["pkill", "-USR2", "waybar"],
+            ["makoctl", "reload"],
+            ["pkill", "-HUP", "fuzzel"],
+            ["openbox", "--reconfigure"],
+        ):
+            subprocess.Popen(
+                command,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
 
     @staticmethod
     def find_backlights():

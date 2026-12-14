@@ -6,6 +6,16 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReleaseConfigurationTests(unittest.TestCase):
+    def test_system_accent_is_available_in_control_center(self):
+        control = (ROOT / "configs" / "bin" / "werkos-control").read_text(encoding="utf-8")
+        helper = (ROOT / "configs" / "bin" / "werkos-control-system").read_text(encoding="utf-8")
+        self.assertIn('"ACCENT": "#f5b027"', control)
+        self.assertIn("apply_system_accent", control)
+        self.assertIn("apply_live_accent", control)
+        self.assertIn("Акцент усієї системи", control)
+        self.assertIn("def set_accent", helper)
+        self.assertIn('elif key == "accent"', helper)
+
     def test_graphical_installer_is_packaged_and_can_pass_answers(self):
         gui = (ROOT / "configs" / "bin" / "werkos-install-gui").read_text(encoding="utf-8")
         installer = (ROOT / "installer" / "werkos-install.sh").read_text(encoding="utf-8")

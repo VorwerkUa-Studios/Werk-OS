@@ -140,6 +140,10 @@ After installation:
 
 Open **WerkOS Control Center** for gaming, monitoring, privacy, protection, snapshots, and RGB controls.
 
+The **Lighting** tab includes a system accent color wheel. It updates GTK,
+Waybar, Fuzzel, Mako, Foot, Tint2, Openbox/Labwc decorations, and window
+selection highlights. The selected accent is saved in the user profile.
+
 ## 6. Enable Secure Boot
 
 Keep Secure Boot disabled during the first boot and initial system updates. Before

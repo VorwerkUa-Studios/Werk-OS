@@ -300,6 +300,119 @@ def set_snapshot_before_update(enabled):
     set_state_setting("SNAPSHOT_BEFORE_UPDATE", "1" if enabled else "0")
 
 
+def hex_rgb(value):
+    if not re.fullmatch(r"#[0-9A-Fa-f]{6}", value):
+        raise ValueError("Invalid WerkOS accent color.")
+    return tuple(int(value[index:index + 2], 16) for index in (1, 3, 5))
+
+
+def rgb_css(r, g, b, alpha=None):
+    if alpha is None:
+        return f"{r}, {g}, {b}"
+    return f"{r}, {g}, {b}, {alpha}"
+
+
+def set_accent(value):
+    r, g, b = hex_rgb(value)
+    old_settings = read_state_settings()
+    old_accent = old_settings.get("ACCENT", "#f5b027").lower()
+    old_light = "#" + "".join(
+        f"{min(255, channel + 34):02x}" for channel in hex_rgb(old_accent)
+    )
+    old_selection = "#" + "".join(
+        f"{max(18, channel * 1 // 3):02x}" for channel in hex_rgb(old_accent)
+    )
+    light = "#" + "".join(
+        f"{min(255, channel + 34):02x}" for channel in (r, g, b)
+    )
+    selection = "#" + "".join(
+        f"{max(18, channel * 1 // 3):02x}" for channel in (r, g, b)
+    )
+    set_state_setting("ACCENT", value.lower())
+
+    gtk_css = (
+        "/* WerkOS user-selected accent overrides */\n"
+        f"@define-color accent_bg_color {value};\n"
+        f"@define-color accent_fg_color #120e0a;\n"
+        f"@define-color accent_color {light};\n"
+        "@define-color window_bg_color #120e0a;\n"
+        "@define-color window_fg_color #f5efe6;\n"
+        "@define-color view_bg_color #18120c;\n"
+        "@define-color view_fg_color #f5efe6;\n"
+        "@define-color headerbar_bg_color #1b140d;\n"
+        "@define-color headerbar_fg_color #f5efe6;\n"
+        "@define-color card_bg_color #1e1710;\n"
+    )
+    for path in (Path("/etc/gtk-3.0/gtk.css"), Path("/etc/gtk-4.0/gtk.css")):
+        atomic_write(path, gtk_css)
+
+    theme = (
+        "# Shared Openbox-3 / Labwc window decoration theme — WerkOS accent\n"
+        "window.active.title.bg: flat solid\n"
+        "window.active.title.bg.color: #1e160d\n"
+        f"window.active.label.text.color: {light}\n"
+        f"window.active.border.color: {value}\n"
+        "window.inactive.title.bg: flat solid\n"
+        "window.inactive.title.bg.color: #120e0a\n"
+        "window.inactive.label.text.color: #8a7b66\n"
+        "window.inactive.border.color: #382815\n"
+        f"window.active.button.unpressed.image.color: {value}\n"
+        "window.active.button.hover.bg.color: #38260f\n"
+        "window.inactive.button.unpressed.image.color: #6e604e\n"
+        "border.width: 2\n"
+        "padding.width: 8\n"
+        "padding.height: 5\n"
+        "window.handle.width: 0\n"
+        "menu.items.bg: flat solid\n"
+        "menu.items.bg.color: #16110c\n"
+        "menu.items.text.color: #f5efe6\n"
+        "menu.items.active.bg: flat solid\n"
+        f"menu.items.active.bg.color: {selection}\n"
+        f"menu.items.active.text.color: {light}\n"
+        f"menu.border.color: {value}\n"
+        "menu.border.width: 1\n"
+    )
+    atomic_write(Path("/usr/share/themes/WerkOS-Amber/openbox-3/themerc"), theme)
+    for path in (
+        Path("/etc/skel/.themes/WerkOS-Amber/openbox-3/themerc"),
+        Path("/etc/skel/.local/share/themes/WerkOS-Amber/openbox-3/themerc"),
+    ):
+        atomic_write(path, theme)
+
+    replacements = {
+        old_accent: value,
+        old_light: light,
+        old_selection: selection,
+        "#ffd166": light,
+        "#f5b027": value,
+        "#38260f": selection,
+    }
+    config_paths = (
+        Path("/etc/skel/.config/waybar/style.css"),
+        Path("/etc/skel/.config/fuzzel/fuzzel.ini"),
+        Path("/etc/skel/.config/mako/config"),
+        Path("/etc/skel/.config/foot/foot.ini"),
+        Path("/etc/skel/.config/tint2/tint2rc"),
+        Path("/etc/skel/.config/openbox/rc.xml"),
+        Path("/etc/xdg/waybar/style.css"),
+        Path("/etc/xdg/fuzzel/fuzzel.ini"),
+        Path("/etc/xdg/mako/config"),
+        Path("/etc/xdg/foot/foot.ini"),
+        Path("/etc/xdg/tint2/tint2rc"),
+    )
+    for path in config_paths:
+        if not path.exists():
+            continue
+        content = path.read_text(encoding="utf-8")
+        for old_value, new_value in replacements.items():
+            if old_value:
+                content = content.replace(old_value, new_value)
+        rgba_old = "245, 176, 39"
+        rgba_new = rgb_css(r, g, b)
+        content = content.replace(rgba_old, rgba_new)
+        atomic_write(path, content)
+
+
 def main():
     if os.geteuid() != 0:
         print("This command must be run through pkexec.", file=sys.stderr)
@@ -324,6 +437,8 @@ def main():
         set_core_dumps(value == "1")
     elif key == "snapshot_before_update" and value in {"0", "1"}:
         set_snapshot_before_update(value == "1")
+    elif key == "accent" and re.fullmatch(r"#[0-9A-Fa-f]{6}", value):
+        set_accent(value)
     else:
         print("Unsupported WerkOS setting.", file=sys.stderr)
         return 2
