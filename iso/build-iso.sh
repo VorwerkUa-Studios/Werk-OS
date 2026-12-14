@@ -82,29 +82,9 @@ if 'install_packages\n' not in contents:
     raise SystemExit("WerkOS: unsupported void-mklive install_packages block")
 contents = contents.replace('install_packages\n', new, 1)
 
-old = """generate_squashfs() {
-    umount_pseudofs || exit 1
+import re
 
-    # Find out required size for the rootfs and create an rootfs image off it.
-    ROOTFS_SIZE=$(du --apparent-size -sm "$ROOTFS"|awk '{print $1}')
-    mkdir -p "$BUILDDIR/tmp/LiveOS"
-    truncate -s "$((ROOTFS_SIZE+ROOTFS_SIZE))M" \
-	    "$BUILDDIR"/tmp/LiveOS/rootfs.img >/dev/null 2>&1
-    mkdir -p "$BUILDDIR/tmp-rootfs"
-    mkfs.ext3 -F -m1 "$BUILDDIR/tmp/LiveOS/rootfs.img" >/dev/null 2>&1
-    mount -o loop "$BUILDDIR/tmp/LiveOS/rootfs.img" "$BUILDDIR/tmp-rootfs"
-    cp -a "$ROOTFS"/* "$BUILDDIR"/tmp-rootfs/
-    umount -f "$BUILDDIR/tmp-rootfs"
-    mkdir -p "$IMAGEDIR/LiveOS"
-
-    "$VOIDHOSTDIR"/usr/bin/mksquashfs "$BUILDDIR/tmp" "$IMAGEDIR/LiveOS/squashfs.img" \
-        -comp "${SQUASHFS_COMPRESSION}" || die "Failed to generate squashfs image"
-    chmod 444 "$IMAGEDIR/LiveOS/squashfs.img"
-
-    # Remove rootfs and temporary dirs, we don't have them anymore.
-    rm -rf "$ROOTFS" "$BUILDDIR/tmp-rootfs" "$BUILDDIR/tmp"
-}
-"""
+pattern = r"generate_squashfs\(\) \{.*?\n\}\n\n(?=generate_iso_image\(\) \{)"
 new = """generate_squashfs() {
     umount_pseudofs || exit 1
     mkdir -p "$IMAGEDIR/LiveOS"
@@ -115,10 +95,11 @@ new = """generate_squashfs() {
 
     rm -rf "$ROOTFS" "$BUILDDIR/tmp-rootfs" "$BUILDDIR/tmp"
 }
+
 """
-if old not in contents:
+contents, replacements = re.subn(pattern, new, contents, count=1, flags=re.DOTALL)
+if replacements != 1:
     raise SystemExit("WerkOS: unsupported void-mklive squashfs block")
-contents = contents.replace(old, new, 1)
 path.write_text(contents, encoding="utf-8")
 PY
 
