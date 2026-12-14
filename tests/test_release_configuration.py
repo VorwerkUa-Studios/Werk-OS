@@ -73,11 +73,14 @@ class ReleaseConfigurationTests(unittest.TestCase):
         self.assertIn("Preserve newly built kernel package", workflow)
         self.assertIn("force_kernel_rebuild", workflow)
 
-    def test_custom_kernel_uses_package_list_not_mklive_v_option(self):
+    def test_custom_kernel_is_selected_and_live_squashfs_is_direct(self):
         build_iso = (ROOT / "iso" / "build-iso.sh").read_text(encoding="utf-8")
         self.assertNotIn('KERNEL_ARG=', build_iso)
-        self.assertNotIn('(-v "linux-werkos")', build_iso)
         self.assertIn('-p "${PKGS}"', build_iso)
+        self.assertIn('-g "linux"', build_iso)
+        self.assertIn('-v "linux-werkos"', build_iso)
+        self.assertIn("linux-werkos", build_iso)
+        self.assertIn("mksquashfs \"$ROOTFS\"", build_iso)
 
     def test_iso_kernel_package_check_matches_xbps_filename(self):
         build_iso = (ROOT / "iso" / "build-iso.sh").read_text(encoding="utf-8")

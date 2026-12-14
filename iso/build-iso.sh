@@ -36,6 +36,92 @@ if [ ! -d "${MKLIVE_DIR}/.git" ]; then
 	git clone --depth=1 https://github.com/void-linux/void-mklive.git "${MKLIVE_DIR}"
 fi
 
+# void-mklive supports upstream kernel package names in -v, but WerkOS uses
+# linux-werkos. Patch the cloned builder to select and boot that package.
+python3 - "${MKLIVE_DIR}/mklive.sh" <<'PY'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+contents = path.read_text(encoding="utf-8")
+
+old = """    linux)
+        PACKAGE_LIST+=(linux)
+        LINUX_VERSION="$(XBPS_ARCH=$TARGET_ARCH $XBPS_QUERY_CMD -r "$ROOTFS" ${XBPS_REPOSITORY:=-R} -x linux | grep 'linux[0-9._]\\+')"
+        ;;
+    *)
+        die "-v option must be in format linux<version> or linux-<series>"
+        ;;
+"""
+new = """    linux)
+        PACKAGE_LIST+=(linux)
+        LINUX_VERSION="$(XBPS_ARCH=$TARGET_ARCH $XBPS_QUERY_CMD -r "$ROOTFS" ${XBPS_REPOSITORY:=-R} -x linux | grep 'linux[0-9._]\\+')"
+        ;;
+    linux-werkos)
+        IGNORE_PKGS+=(linux)
+        PACKAGE_LIST+=(linux-werkos)
+        ;;
+    *)
+        die "-v option must be in format linux<version>, linux-<series>, or linux-werkos"
+        ;;
+"""
+if old not in contents:
+    raise SystemExit("WerkOS: unsupported void-mklive kernel selection block")
+contents = contents.replace(old, new, 1)
+
+old = 'install_packages\n'
+new = """install_packages
+
+if [ "$LINUX_VERSION" = linux-werkos ]; then
+    kernel_file="$(find "$ROOTFS"/boot -maxdepth 1 -type f -name 'vmlinuz-*-werkos' -print -quit)"
+    [ -n "$kernel_file" ] || die "Failed to find installed linux-werkos kernel"
+    KERNELVERSION="${kernel_file##*/vmlinuz-}"
+fi
+"""
+if 'install_packages\n' not in contents:
+    raise SystemExit("WerkOS: unsupported void-mklive install_packages block")
+contents = contents.replace('install_packages\n', new, 1)
+
+old = """generate_squashfs() {
+    umount_pseudofs || exit 1
+
+    # Find out required size for the rootfs and create an rootfs image off it.
+    ROOTFS_SIZE=$(du --apparent-size -sm "$ROOTFS"|awk '{print $1}')
+    mkdir -p "$BUILDDIR/tmp/LiveOS"
+    truncate -s "$((ROOTFS_SIZE+ROOTFS_SIZE))M" \
+	    "$BUILDDIR"/tmp/LiveOS/rootfs.img >/dev/null 2>&1
+    mkdir -p "$BUILDDIR/tmp-rootfs"
+    mkfs.ext3 -F -m1 "$BUILDDIR/tmp/LiveOS/rootfs.img" >/dev/null 2>&1
+    mount -o loop "$BUILDDIR/tmp/LiveOS/rootfs.img" "$BUILDDIR/tmp-rootfs"
+    cp -a "$ROOTFS"/* "$BUILDDIR"/tmp-rootfs/
+    umount -f "$BUILDDIR/tmp-rootfs"
+    mkdir -p "$IMAGEDIR/LiveOS"
+
+    "$VOIDHOSTDIR"/usr/bin/mksquashfs "$BUILDDIR/tmp" "$IMAGEDIR/LiveOS/squashfs.img" \
+        -comp "${SQUASHFS_COMPRESSION}" || die "Failed to generate squashfs image"
+    chmod 444 "$IMAGEDIR/LiveOS/squashfs.img"
+
+    # Remove rootfs and temporary dirs, we don't have them anymore.
+    rm -rf "$ROOTFS" "$BUILDDIR/tmp-rootfs" "$BUILDDIR/tmp"
+}
+"""
+new = """generate_squashfs() {
+    umount_pseudofs || exit 1
+    mkdir -p "$IMAGEDIR/LiveOS"
+
+    "$VOIDHOSTDIR"/usr/bin/mksquashfs "$ROOTFS" "$IMAGEDIR/LiveOS/squashfs.img" \
+        -noappend -comp "${SQUASHFS_COMPRESSION}" || die "Failed to generate squashfs image"
+    chmod 444 "$IMAGEDIR/LiveOS/squashfs.img"
+
+    rm -rf "$ROOTFS" "$BUILDDIR/tmp-rootfs" "$BUILDDIR/tmp"
+}
+"""
+if old not in contents:
+    raise SystemExit("WerkOS: unsupported void-mklive squashfs block")
+contents = contents.replace(old, new, 1)
+path.write_text(contents, encoding="utf-8")
+PY
+
 # Stage live ISO overlay include tree (installer + README)
 LIVE_INCLUDE="${WORK_DIR}/iso-include"
 rm -rf "${LIVE_INCLUDE}"
@@ -79,6 +165,8 @@ echo "==> Building WerkOS Live ISO via void-mklive/mklive.sh..."
 		-r "${WERKOS_REPO_MULTILIB}" \
 		-I "${LIVE_INCLUDE}" \
 		-p "${PKGS}" \
+		-g "linux" \
+		-v "linux-werkos" \
 		-S "${LIVE_SERVICES}" \
 		-C "${WERKOS_KCMDLINE}"
 )
