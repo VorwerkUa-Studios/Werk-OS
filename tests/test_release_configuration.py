@@ -28,6 +28,9 @@ class ReleaseConfigurationTests(unittest.TestCase):
         self.assertIn("sudo werkos-install", guide)
         self.assertIn("66 GiB", guide)
         self.assertIn("werkos-multimedia-setup", guide)
+        self.assertIn("Enable Secure Boot", guide)
+        self.assertIn("sbctl create-keys", guide)
+        self.assertIn("werkos-secureboot configure-dkms", guide)
 
     def test_build_workflow_caches_linux_kernel_package(self):
         workflow = (ROOT / ".github" / "workflows" / "build-packages-and-iso.yml").read_text(
