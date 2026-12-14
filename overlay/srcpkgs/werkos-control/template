@@ -18,6 +18,7 @@ do_install() {
 	vbin "${FILESDIR}/werkos-control"
 	vbin "${FILESDIR}/werkos-control-session"
 	vbin "${FILESDIR}/werkos-install-gui"
+	vbin "${FILESDIR}/werkos-panel-manager"
 	vinstall "${FILESDIR}/werkos-control-system" 755 usr/libexec
 	vinstall "${FILESDIR}/werkos-control.desktop" 644 usr/share/applications
 	vinstall "${FILESDIR}/werkos-installer.desktop" 644 usr/share/applications

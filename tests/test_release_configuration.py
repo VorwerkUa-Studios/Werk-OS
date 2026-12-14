@@ -6,6 +6,22 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReleaseConfigurationTests(unittest.TestCase):
+    def test_waybar_panel_manager_supports_drag_and_hidden_modules(self):
+        manager = (ROOT / "configs" / "bin" / "werkos-panel-manager").read_text(encoding="utf-8")
+        template = (ROOT / "overlay" / "srcpkgs" / "werkos-control" / "template").read_text(
+            encoding="utf-8"
+        )
+        desktop = (ROOT / "configs" / "desktop" / "applications" / "werkos-panel.desktop").read_text(
+            encoding="utf-8"
+        )
+        config = (ROOT / "configs" / "desktop" / "waybar" / "config.jsonc").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("drag-data-received", manager)
+        self.assertIn("Приховані", manager)
+        self.assertIn("werkos-panel-manager", template)
+        self.assertIn("Exec=werkos-panel-manager", desktop)
+        self.assertIn("on-click-right", config)
     def test_system_accent_is_available_in_control_center(self):
         control = (ROOT / "configs" / "bin" / "werkos-control").read_text(encoding="utf-8")
         helper = (ROOT / "configs" / "bin" / "werkos-control-system").read_text(encoding="utf-8")

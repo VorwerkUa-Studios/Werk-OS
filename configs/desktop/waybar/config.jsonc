@@ -10,7 +10,8 @@
     "format": " ",
     "tooltip": true,
     "tooltip-format": "WerkOS Пуск (Super + D)",
-    "on-click": "pkill fuzzel || fuzzel"
+    "on-click": "pkill fuzzel || fuzzel",
+    "on-click-right": "werkos-panel-manager"
   },
   "custom/pin-term": {
     "format": ">_",

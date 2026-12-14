@@ -1,0 +1,364 @@
+#!/usr/bin/python3
+import json
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, Gtk
+
+
+CONFIG_HOME = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config")))
+WAYBAR_CONFIG = CONFIG_HOME / "waybar" / "config.jsonc"
+PANEL_STATE = CONFIG_HOME / "werkos" / "panel.json"
+
+DEFAULT_LEFT = ["custom/start", "custom/pin-term", "custom/pin-files", "wlr/taskbar"]
+DEFAULT_RIGHT = ["tray", "pulseaudio", "network", "battery", "clock"]
+DEFAULT_HIDDEN = []
+MODULE_NAMES = {
+    "custom/start": "Пуск",
+    "custom/pin-term": "Термінал",
+    "custom/pin-files": "Файли",
+    "wlr/taskbar": "Вікна",
+    "tray": "Системний tray",
+    "pulseaudio": "Гучність",
+    "network": "Мережа",
+    "battery": "Батарея",
+    "clock": "Годинник і дата",
+}
+
+
+def atomic_write_json(path, data):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd, temporary_path = tempfile.mkstemp(dir=path.parent, prefix=".panel-")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as output:
+            os.fchmod(output.fileno(), 0o600)
+            json.dump(data, output, ensure_ascii=False, indent=2)
+            output.write("\n")
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(temporary_path, path)
+    except Exception:
+        try:
+            os.unlink(temporary_path)
+        except FileNotFoundError:
+            pass
+        raise
+
+
+def load_state():
+    if PANEL_STATE.exists():
+        try:
+            state = json.loads(PANEL_STATE.read_text(encoding="utf-8"))
+            left = state.get("left")
+            right = state.get("right")
+            if isinstance(left, list) and isinstance(right, list):
+                return {
+                    "left": [item for item in left if item in MODULE_NAMES],
+                    "right": [item for item in right if item in MODULE_NAMES],
+                    "hidden": [
+                        item for item in state.get("hidden", DEFAULT_HIDDEN)
+                        if item in MODULE_NAMES
+                        and item not in left
+                        and item not in right
+                    ],
+                    "position": state.get("position", "bottom"),
+                    "height": state.get("height", 42),
+                }
+        except (json.JSONDecodeError, OSError):
+            pass
+    return {
+        "left": DEFAULT_LEFT.copy(),
+        "right": DEFAULT_RIGHT.copy(),
+        "hidden": DEFAULT_HIDDEN.copy(),
+        "position": "bottom",
+        "height": 42,
+    }
+
+
+def load_source_config():
+    if not WAYBAR_CONFIG.exists():
+        return None
+    try:
+        return json.loads(WAYBAR_CONFIG.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return None
+
+
+def save_waybar_config(state):
+    config = load_source_config()
+    if config is None:
+        config = {}
+    config["position"] = state["position"]
+    config["height"] = state["height"]
+    config["modules-left"] = state["left"]
+    config["modules-right"] = state["right"]
+    WAYBAR_CONFIG.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd, temporary_path = tempfile.mkstemp(dir=WAYBAR_CONFIG.parent, prefix=".config-")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as output:
+            os.fchmod(output.fileno(), 0o600)
+            json.dump(config, output, ensure_ascii=False, indent=2)
+            output.write("\n")
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(temporary_path, WAYBAR_CONFIG)
+    except Exception:
+        try:
+            os.unlink(temporary_path)
+        except FileNotFoundError:
+            pass
+        raise
+
+
+class PanelManager(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Налаштування панелі WerkOS")
+        self.set_default_size(720, 560)
+        self.set_border_width(18)
+        self.state = load_state()
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.add(root)
+
+        heading = Gtk.Label()
+        heading.set_markup("<big><b>Панель завдань WerkOS</b></big>")
+        heading.set_xalign(0)
+        root.pack_start(heading, False, False, 0)
+
+        note = Gtk.Label(
+            label="Перетягуйте елементи між лівою та правою частиною або "
+            "використовуйте стрілки. Права частина завжди вирівнюється справа."
+        )
+        note.set_xalign(0)
+        note.set_line_wrap(True)
+        root.pack_start(note, False, False, 0)
+
+        layout = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        root.pack_start(layout, True, True, 0)
+
+        self.left_list = self.make_list("Ліворуч")
+        self.right_list = self.make_list("Праворуч")
+        self.hidden_list = self.make_list("Приховані")
+        layout.pack_start(self.left_list, True, True, 0)
+        layout.pack_start(self.right_list, True, True, 0)
+        layout.pack_start(self.hidden_list, True, True, 0)
+
+        settings = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        position_label = Gtk.Label(label="Розташування")
+        position_label.set_xalign(0)
+        settings.pack_start(position_label, False, False, 0)
+        self.position = Gtk.ComboBoxText()
+        self.position.append("bottom", "Знизу")
+        self.position.append("top", "Зверху")
+        self.position.set_active_id(self.state["position"])
+        settings.pack_start(self.position, False, False, 0)
+
+        height_label = Gtk.Label(label="Висота")
+        height_label.set_xalign(0)
+        settings.pack_start(height_label, False, False, 0)
+        self.height = Gtk.SpinButton.new_with_range(32, 64, 1)
+        self.height.set_value(self.state["height"])
+        settings.pack_start(self.height, False, False, 0)
+        root.pack_start(settings, False, False, 0)
+
+        actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        reset = Gtk.Button(label="Скинути")
+        reset.connect("clicked", self.reset_layout)
+        apply = Gtk.Button(label="Застосувати")
+        apply.connect("clicked", self.apply_layout)
+        close = Gtk.Button(label="Закрити")
+        close.connect("clicked", Gtk.main_quit)
+        actions.pack_start(reset, False, False, 0)
+        actions.pack_end(close, False, False, 0)
+        actions.pack_end(apply, False, False, 0)
+        root.pack_end(actions, False, False, 0)
+
+        self.status = Gtk.Label(label="Перемістіть модулі або змініть розташування.")
+        self.status.set_xalign(0)
+        root.pack_end(self.status, False, False, 0)
+
+        self.populate()
+
+    def make_list(self, title):
+        frame = Gtk.Frame(label=f" {title} ")
+        frame.set_shadow_type(Gtk.ShadowType.IN)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        box.set_border_width(8)
+        frame.add(box)
+        listbox = Gtk.ListBox()
+        listbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        listbox.set_activate_on_single_click(False)
+        target = Gtk.TargetEntry.new("werkos-module", Gtk.TargetFlags.SAME_APP, 0)
+        listbox.drag_dest_set(Gtk.DestDefaults.ALL, [target], Gdk.DragAction.MOVE)
+        listbox.connect("drag-data-received", self.drag_data_received, title)
+        box.pack_start(listbox, True, True, 0)
+        frame.listbox = listbox
+        frame.title = title
+        return frame
+
+    def populate(self):
+        self.populate_side(self.left_list, self.state["left"], "left")
+        self.populate_side(self.right_list, self.state["right"], "right")
+        self.populate_side(self.hidden_list, self.state["hidden"], "hidden")
+
+    def populate_side(self, frame, modules, side):
+        listbox = frame.listbox
+        for row in listbox.get_children():
+            listbox.remove(row)
+
+        for index, module in enumerate(modules):
+            row = Gtk.ListBoxRow()
+            row.module = module
+            row.side = side
+            row.index = index
+            target = Gtk.TargetEntry.new("werkos-module", Gtk.TargetFlags.SAME_APP, 0)
+            row.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, [target], Gdk.DragAction.MOVE)
+            row.connect("drag-begin", self.drag_begin)
+            row.connect("drag-data-get", self.drag_data_get)
+            hbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            hbox.set_border_width(6)
+            label = Gtk.Label(label=MODULE_NAMES[module])
+            label.set_xalign(0)
+            hbox.pack_start(label, True, True, 0)
+
+            up = Gtk.Button(label="▲")
+            up.set_relief(Gtk.ReliefStyle.NONE)
+            up.connect("clicked", self.move_module, row, -1)
+            hbox.pack_start(up, False, False, 0)
+
+            down = Gtk.Button(label="▼")
+            down.set_relief(Gtk.ReliefStyle.NONE)
+            down.connect("clicked", self.move_module, row, 1)
+            hbox.pack_start(down, False, False, 0)
+
+            move = Gtk.Button(label="←" if side == "right" else "→")
+            move.set_relief(Gtk.ReliefStyle.NONE)
+            move.connect("clicked", self.move_to_other_side, row)
+            hbox.pack_start(move, False, False, 0)
+
+            if side == "hidden":
+                move.set_label("→")
+            else:
+                hide = Gtk.Button(label="×")
+                hide.set_relief(Gtk.ReliefStyle.NONE)
+                hide.set_tooltip_text("Приховати модуль")
+                hide.connect("clicked", self.hide_module, row)
+                hbox.pack_start(hide, False, False, 0)
+
+            row.add(hbox)
+            listbox.add(row)
+        listbox.show_all()
+
+    def drag_begin(self, row, _context):
+        self.drag_module = row.module
+        self.drag_source_side = row.side
+
+    def drag_data_get(self, _row, _context, selection, _info, _time):
+        selection.set_text(self.drag_module, -1)
+
+    def drag_data_received(self, listbox, _context, _x, y, selection, _info, _time, title):
+        module = selection.get_text()
+        if not module or module not in MODULE_NAMES:
+            return
+        target_side = {"Ліворуч": "left", "Праворуч": "right", "Приховані": "hidden"}[title]
+        if getattr(self, "drag_source_side", None):
+            source_side = self.drag_source_side
+            if module in self.state[source_side]:
+                self.state[source_side].remove(module)
+        target = self.state[target_side]
+        if module in target:
+            target.remove(module)
+        row = listbox.get_row_at_y(y)
+        insert_at = len(target)
+        if row is not None and getattr(row, "module", None) in target:
+            insert_at = target.index(row.module)
+        target.insert(insert_at, module)
+        self.populate()
+
+    def move_module(self, _button, row, delta):
+        side = row.side
+        modules = self.state[side]
+        index = modules.index(row.module)
+        target = max(0, min(index + delta, len(modules) - 1))
+        if target == index:
+            return
+        modules.pop(index)
+        modules.insert(target, row.module)
+        self.populate()
+
+    def move_to_other_side(self, _button, row):
+        source = row.side
+        if source == "hidden":
+            target = "left"
+        else:
+            target = "right" if source == "left" else "left"
+        modules = self.state[source]
+        if row.module not in modules:
+            return
+        modules.remove(row.module)
+        self.state[target].append(row.module)
+        self.populate()
+
+    def hide_module(self, _button, row):
+        source = row.side
+        if row.module not in self.state[source]:
+            return
+        self.state[source].remove(row.module)
+        if row.module not in self.state["hidden"]:
+            self.state["hidden"].append(row.module)
+        self.populate()
+
+    def reset_layout(self, _button):
+        self.state = {
+            "left": DEFAULT_LEFT.copy(),
+            "right": DEFAULT_RIGHT.copy(),
+            "hidden": DEFAULT_HIDDEN.copy(),
+            "position": "bottom",
+            "height": 42,
+        }
+        self.position.set_active_id("bottom")
+        self.height.set_value(42)
+        self.populate()
+
+    def apply_layout(self, _button):
+        self.state["position"] = self.position.get_active_id()
+        self.state["height"] = int(self.height.get_value())
+        try:
+            atomic_write_json(PANEL_STATE, self.state)
+            save_waybar_config(self.state)
+            subprocess.run(
+                ["pkill", "-USR2", "waybar"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=5,
+                check=False,
+            )
+            self.status.set_text("Панель застосовано.")
+        except (OSError, json.JSONDecodeError) as error:
+            dialog = Gtk.MessageDialog(
+                transient_for=self,
+                flags=Gtk.DialogFlags.MODAL,
+                message_type=Gtk.MessageType.ERROR,
+                buttons=Gtk.ButtonsType.CLOSE,
+                text="Не вдалося застосувати панель",
+            )
+            dialog.format_secondary_text(str(error))
+            dialog.run()
+            dialog.destroy()
+
+
+def main():
+    window = PanelManager()
+    window.connect("destroy", Gtk.main_quit)
+    window.show_all()
+    Gtk.main()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

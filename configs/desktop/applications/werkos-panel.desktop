@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=WerkOS Panel Settings
+Name[uk]=Налаштування панелі WerkOS
+Comment=Configure the WerkOS taskbar
+Comment[uk]=Керування нижньою панеллю WerkOS
+Exec=werkos-panel-manager
+Icon=werkos-logo
+Terminal=false
+Categories=Settings;DesktopSettings;
