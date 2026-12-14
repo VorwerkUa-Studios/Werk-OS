@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+
+if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+	executable=wdisplays
+elif [ -n "${DISPLAY:-}" ]; then
+	executable=arandr
+else
+	echo "werkos-display: no supported graphical session detected" >&2
+	exit 1
+fi
+
+if ! command -v "$executable" >/dev/null 2>&1; then
+	echo "werkos-display: $executable is not installed" >&2
+	exit 1
+fi
+exec "$executable"

@@ -31,7 +31,7 @@ strut_policy = follow_size
 # Start Button (WerkOS logo icon)
 button = new
 button_icon = /usr/share/pixmaps/werkos-logo.png
-button_tooltip = WerkOS Пуск (Super + D)
+button_tooltip = WerkOS Пуск (Super + Space)
 button_lclick_command = dmenu_run -nb '#120e0a' -nf '#f5efe6' -sb '#38260f' -sf '#ffd166'
 button_max_icon_size = 26
 button_padding = 8 2

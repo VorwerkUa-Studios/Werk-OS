@@ -1,22 +1,14 @@
 #!/bin/sh
 # WerkOS Labwc (Wayland) autostart
 
-# Apply the WerkOS pixel-nebula wallpaper (fallback to SVG/JPG or dark obsidian)
-if [ -f /usr/share/backgrounds/werkos/werkos-minecraft-nebula.svg ]; then
-	swaybg -i /usr/share/backgrounds/werkos/werkos-minecraft-nebula.svg -m fill >/dev/null 2>&1 &
-elif [ -f /usr/share/backgrounds/werkos/werkos-nebula.svg ]; then
-	swaybg -i /usr/share/backgrounds/werkos/werkos-nebula.svg -m fill >/dev/null 2>&1 &
-elif [ -f /usr/share/backgrounds/werkos/werkos-wallpaper.svg ]; then
-	swaybg -i /usr/share/backgrounds/werkos/werkos-wallpaper.svg -m fill >/dev/null 2>&1 &
-elif [ -f /usr/share/backgrounds/werkos/werkos-wallpaper.jpg ]; then
-	swaybg -i /usr/share/backgrounds/werkos/werkos-wallpaper.jpg -m fill >/dev/null 2>&1 &
-else
-	swaybg -c '#120e0a' >/dev/null 2>&1 &
-fi
+werkos-wallpaper >/dev/null 2>&1 &
 
 # Windows-style bottom taskbar & notifications
 waybar >/dev/null 2>&1 &
 mako >/dev/null 2>&1 &
+werkos-clipboard watch >/dev/null 2>&1 &
+werkos-conky >/dev/null 2>&1 &
+werkos-startup &
 
 # Polkit authentication agent
 /usr/libexec/polkit-mate-authentication-agent-1 >/dev/null 2>&1 &
@@ -33,7 +25,4 @@ wireplumber >/dev/null 2>&1 &
 # Restore the user's selected power profile for this desktop session.
 werkos-control-session &
 
-# Idle screen lock (15 minutes)
-swayidle -w \
-	timeout 900 'swaylock -f -c 120e0a' \
-	before-sleep 'swaylock -f -c 120e0a' >/dev/null 2>&1 &
+werkos-idle >/dev/null 2>&1 &

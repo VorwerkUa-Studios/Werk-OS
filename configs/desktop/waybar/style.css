@@ -1,6 +1,6 @@
 /* WerkOS Windows-style Bottom Taskbar — Golden Amber & Obsidian Theme */
 * {
-  font-family: "Noto Sans", "Font Awesome 6 Free", sans-serif;
+  font-family: "Noto Sans", "Font Awesome 6 Free", "Font Awesome 6 Brands", sans-serif;
   font-size: 13px;
   min-height: 0;
 }
@@ -73,6 +73,7 @@ window#waybar {
 
 /* Right-side Windows-like system tray & clock */
 #tray,
+#bluetooth,
 #pulseaudio,
 #network,
 #battery,
@@ -86,6 +87,7 @@ window#waybar {
 }
 
 #pulseaudio,
+#bluetooth,
 #network,
 #battery {
   min-width: 34px;

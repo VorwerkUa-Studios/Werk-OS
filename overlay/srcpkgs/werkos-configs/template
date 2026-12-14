@@ -1,7 +1,7 @@
 # Template file for 'werkos-configs'
 pkgname=werkos-configs
 version=0.2.0
-revision=3
+revision=10
 make_dirs="/var/cache/dnscrypt-proxy 0755 root root"
 short_desc="WerkOS system tuning, security policies, ZRAM/scx runit services, and Windows-style amber theme"
 maintainer="VorwerkUa-Studios <vorwerkua@ukr.net>"
@@ -28,6 +28,7 @@ do_install() {
 	# Udev rules
 	vinstall "${FILESDIR}/udev/rules.d/60-werkos-iosched.rules" 644 usr/lib/udev/rules.d
 	vinstall "${FILESDIR}/udev/rules.d/99-werkos-ntsync.rules" 644 usr/lib/udev/rules.d
+	vinstall "${FILESDIR}/xorg.conf.d/00-werkos-keyboard.conf" 644 usr/share/X11/xorg.conf.d
 
 	# Firewall, DNS, privacy, limits, earlyoom, dracut, Secure Boot hook
 	vinstall "${FILESDIR}/nftables/nftables.conf" 600 etc
@@ -42,6 +43,19 @@ do_install() {
 	# Audio & gaming configs
 	vinstall "${FILESDIR}/pipewire/99-werkos-lowlatency.conf" 644 etc/pipewire/pipewire.conf.d
 	# Utility scripts
+	vinstall "${FILESDIR}/bin/werkos-idle" 755 usr/bin
+	vinstall "${FILESDIR}/bin/werkos-wallpaper" 755 usr/bin
+	vinstall "${FILESDIR}/bin/werkos-conky" 755 usr/bin
+	vinstall "${FILESDIR}/bin/werkos-notifications" 755 usr/bin
+	vinstall "${FILESDIR}/bin/werkos-display" 755 usr/bin
+	vinstall "${FILESDIR}/bin/werkos-startup" 755 usr/bin
+	vinstall "${FILESDIR}/bin/werkos-keyboard" 755 usr/bin
+	vinstall "${FILESDIR}/bin/werkos-labwc-session" 755 usr/bin
+	vinstall "${FILESDIR}/bin/werkos-lock" 755 usr/bin
+	vinstall "${FILESDIR}/bin/werkos-power" 755 usr/bin
+	vinstall "${FILESDIR}/bin/werkos-run" 755 usr/bin
+	vinstall "${FILESDIR}/bin/werkos-screenshot" 755 usr/bin
+	vinstall "${FILESDIR}/bin/werkos-clipboard" 755 usr/bin
 	vinstall "${FILESDIR}/bin/werkos-snapshot" 755 usr/bin
 	vinstall "${FILESDIR}/bin/werkos-update" 755 usr/bin
 	vinstall "${FILESDIR}/bin/werkos-game" 755 usr/bin
@@ -60,6 +74,7 @@ do_install() {
 	vinstall "${FILESDIR}/branding/werkos-wallpaper.svg" 644 usr/share/backgrounds/werkos
 	vinstall "${FILESDIR}/branding/werkos-nebula.svg" 644 usr/share/backgrounds/werkos
 	vinstall "${FILESDIR}/branding/werkos-minecraft-nebula.svg" 644 usr/share/backgrounds/werkos
+	vinstall "${FILESDIR}/desktop/conky/werkos.conf" 644 usr/share/werkos/conky
 	vinstall "${FILESDIR}/desktop/theme/WerkOS-Amber/openbox-3/themerc" 644 usr/share/themes/WerkOS-Amber/openbox-3
 	vinstall "${FILESDIR}/desktop/sessions/werkos-labwc.desktop" 644 usr/share/wayland-sessions
 	vinstall "${FILESDIR}/desktop/sessions/werkos-openbox.desktop" 644 usr/share/xsessions
@@ -75,6 +90,7 @@ do_install() {
 	vinstall "${FILESDIR}/desktop/mako/config" 644 etc/skel/.config/mako
 	vinstall "${FILESDIR}/desktop/foot/foot.ini" 644 etc/skel/.config/foot
 	vinstall "${FILESDIR}/desktop/tint2/tint2rc" 644 etc/skel/.config/tint2
+	vinstall "${FILESDIR}/desktop/conky/werkos.conf" 644 etc/skel/.config/conky werkos.conf
 	vinstall "${FILESDIR}/desktop/gtk/settings.ini" 644 etc/skel/.config/gtk-3.0
 	vinstall "${FILESDIR}/desktop/gtk/gtk.css" 644 etc/skel/.config/gtk-3.0
 	vinstall "${FILESDIR}/desktop/gtk/settings.ini" 644 etc/skel/.config/gtk-4.0

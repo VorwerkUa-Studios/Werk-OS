@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+
+if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+	if ! command -v makoctl >/dev/null 2>&1; then
+		echo "werkos-notifications: makoctl is not installed" >&2
+		exit 1
+	fi
+	exec makoctl mode -t do-not-disturb
+elif [ -n "${DISPLAY:-}" ]; then
+	if ! command -v dunstctl >/dev/null 2>&1; then
+		echo "werkos-notifications: dunstctl is not installed" >&2
+		exit 1
+	fi
+	exec dunstctl set-paused toggle
+else
+	echo "werkos-notifications: no supported graphical session detected" >&2
+	exit 1
+fi

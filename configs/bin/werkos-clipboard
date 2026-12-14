@@ -1,0 +1,54 @@
+#!/bin/bash
+set -euo pipefail
+
+if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "$XDG_RUNTIME_DIR" ]; then
+	echo "werkos-clipboard: XDG_RUNTIME_DIR is not available" >&2
+	exit 1
+fi
+
+umask 077
+clipboard_state_dir="${XDG_RUNTIME_DIR%/}/werkos-clipboard"
+mkdir -p "$clipboard_state_dir"
+export CLIPHIST_DB_PATH="${clipboard_state_dir}/db"
+export CLIPHIST_MAX_ITEMS=30
+
+case "${1:-}" in
+	watch)
+		if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+			exec wl-paste --watch cliphist store
+		elif [ -n "${DISPLAY:-}" ]; then
+			while true; do
+				xclip -selection clipboard -o 2>/dev/null | cliphist store || true
+				sleep 1
+			done
+		else
+			echo "werkos-clipboard: no supported graphical session detected" >&2
+			exit 1
+		fi
+		;;
+	show)
+		if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+			if ! selection="$(cliphist list | fuzzel --dmenu --lines=15 --prompt='Clipboard > ')"; then
+				exit 0
+			fi
+			[ -n "$selection" ] || exit 0
+			printf '%s\n' "$selection" | cliphist decode | wl-copy
+		elif [ -n "${DISPLAY:-}" ]; then
+			if ! selection="$(cliphist list | dmenu -i -l 15 -p 'Clipboard > ')"; then
+				exit 0
+			fi
+			[ -n "$selection" ] || exit 0
+			printf '%s\n' "$selection" | cliphist decode | xclip -selection clipboard -i
+		else
+			echo "werkos-clipboard: no supported graphical session detected" >&2
+			exit 1
+		fi
+		;;
+	clear)
+		cliphist wipe
+		;;
+	*)
+		echo "Usage: werkos-clipboard {watch|show|clear}" >&2
+		exit 2
+		;;
+esac

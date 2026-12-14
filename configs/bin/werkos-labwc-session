@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+
+settings_file="${XDG_CONFIG_HOME:-${HOME}/.config}/werkos/control.conf"
+keyboard_layouts="us,ua"
+if [ -r "$settings_file" ]; then
+	while IFS='=' read -r key value; do
+		if [ "$key" = "KEYBOARD_LAYOUTS" ]; then
+			case "$value" in
+				us,ua|ua,us) keyboard_layouts="$value" ;;
+				*) echo "werkos-labwc-session: invalid KEYBOARD_LAYOUTS value" >&2; exit 1 ;;
+			esac
+		fi
+	done < "$settings_file"
+fi
+
+XKB_DEFAULT_LAYOUT="$keyboard_layouts"
+XKB_DEFAULT_OPTIONS="grp:alt_shift_toggle"
+export XKB_DEFAULT_LAYOUT XKB_DEFAULT_OPTIONS
+exec labwc

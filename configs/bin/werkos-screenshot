@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+
+if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+	geometry="$(slurp)"
+	[ -n "$geometry" ] || exit 0
+	grim -g "$geometry" - | wl-copy --type image/png
+elif [ -n "${DISPLAY:-}" ]; then
+	maim -s | xclip -selection clipboard -t image/png -i
+else
+	echo "werkos-screenshot: no supported graphical session detected" >&2
+	exit 1
+fi

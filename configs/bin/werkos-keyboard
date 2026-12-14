@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+
+settings_file="${XDG_CONFIG_HOME:-${HOME}/.config}/werkos/control.conf"
+keyboard_layouts="us,ua"
+if [ -r "$settings_file" ]; then
+	while IFS='=' read -r key value; do
+		if [ "$key" = "KEYBOARD_LAYOUTS" ]; then
+			case "$value" in
+				us,ua|ua,us) keyboard_layouts="$value" ;;
+				*) echo "werkos-keyboard: invalid KEYBOARD_LAYOUTS value" >&2; exit 1 ;;
+			esac
+		fi
+	done < "$settings_file"
+fi
+
+if [ "${1:-}" != "apply" ] || [ -z "${DISPLAY:-}" ]; then
+	echo "Usage: werkos-keyboard apply (requires an X11 session)" >&2
+	exit 2
+fi
+
+exec setxkbmap -layout "$keyboard_layouts" -option grp:alt_shift_toggle

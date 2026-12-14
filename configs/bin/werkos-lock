@@ -1,0 +1,11 @@
+#!/bin/bash
+set -euo pipefail
+
+if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+	exec swaylock -f -c 120e0a
+elif [ -n "${DISPLAY:-}" ]; then
+	exec i3lock -c 120e0a
+else
+	echo "werkos-lock: no supported graphical session detected" >&2
+	exit 1
+fi

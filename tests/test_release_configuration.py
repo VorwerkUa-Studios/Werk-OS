@@ -97,17 +97,22 @@ class ReleaseConfigurationTests(unittest.TestCase):
         openbox = (ROOT / "configs" / "desktop" / "openbox" / "autostart").read_text(
             encoding="utf-8"
         )
+        wallpaper = (ROOT / "configs" / "bin" / "werkos-wallpaper").read_text(
+            encoding="utf-8"
+        )
         template = (ROOT / "overlay" / "srcpkgs" / "werkos-configs" / "template").read_text(
             encoding="utf-8"
         )
         nebula = ROOT / "assets" / "branding" / "werkos-minecraft-nebula.svg"
         self.assertTrue(nebula.exists())
-        self.assertIn("werkos-minecraft-nebula.svg", labwc)
-        self.assertIn("werkos-minecraft-nebula.svg", openbox)
+        self.assertIn("werkos-wallpaper", labwc)
+        self.assertIn("werkos-wallpaper", openbox)
+        self.assertIn("werkos-minecraft-nebula.svg", wallpaper)
+        self.assertIn("vinstall \"${FILESDIR}/bin/werkos-wallpaper\" 755 usr/bin", template)
         self.assertIn("werkos-minecraft-nebula.svg", template)
         self.assertIn(
-            "feh --bg-fill /usr/share/backgrounds/werkos/werkos-minecraft-nebula.svg",
-            openbox,
+            "werkos-minecraft-nebula.svg",
+            wallpaper,
         )
 
     def test_default_wallpaper_prefers_generated_amber_nebula(self):
@@ -117,13 +122,17 @@ class ReleaseConfigurationTests(unittest.TestCase):
         openbox = (ROOT / "configs" / "desktop" / "openbox" / "autostart").read_text(
             encoding="utf-8"
         )
+        wallpaper = (ROOT / "configs" / "bin" / "werkos-wallpaper").read_text(
+            encoding="utf-8"
+        )
         template = (ROOT / "overlay" / "srcpkgs" / "werkos-configs" / "template").read_text(
             encoding="utf-8"
         )
         nebula = ROOT / "assets" / "branding" / "werkos-nebula.svg"
         self.assertTrue(nebula.exists())
-        self.assertIn("werkos-nebula.svg", labwc)
-        self.assertIn("werkos-nebula.svg", openbox)
+        self.assertIn("werkos-wallpaper", labwc)
+        self.assertIn("werkos-wallpaper", openbox)
+        self.assertIn("werkos-nebula.svg", wallpaper)
         self.assertIn("werkos-nebula.svg", template)
 
     def test_default_wallpaper_prefers_supplied_svg(self):
@@ -133,15 +142,22 @@ class ReleaseConfigurationTests(unittest.TestCase):
         openbox = (ROOT / "configs" / "desktop" / "openbox" / "autostart").read_text(
             encoding="utf-8"
         )
+        wallpaper = (ROOT / "configs" / "bin" / "werkos-wallpaper").read_text(
+            encoding="utf-8"
+        )
         template = (ROOT / "overlay" / "srcpkgs" / "werkos-configs" / "template").read_text(
             encoding="utf-8"
         )
-        wallpaper = ROOT / "assets" / "branding" / "werkos-wallpaper.svg"
-        self.assertTrue(wallpaper.exists())
-        self.assertIn("werkos-wallpaper.svg", labwc)
-        self.assertIn("werkos-wallpaper.svg", openbox)
+        default_wallpaper = ROOT / "assets" / "branding" / "werkos-wallpaper.svg"
+        self.assertTrue(default_wallpaper.exists())
+        self.assertIn("werkos-wallpaper", labwc)
+        self.assertIn("werkos-wallpaper", openbox)
+        self.assertIn("werkos-wallpaper.svg", wallpaper)
         self.assertIn("werkos-wallpaper.svg", template)
-        self.assertLess(labwc.index("werkos-wallpaper.svg"), labwc.index("werkos-wallpaper.jpg"))
+        self.assertLess(
+            wallpaper.index("werkos-wallpaper.svg"),
+            wallpaper.index("werkos-wallpaper.jpg"),
+        )
 
     def test_waybar_uses_compact_icon_tray_and_two_line_clock(self):
         config = (ROOT / "configs" / "desktop" / "waybar" / "config.jsonc").read_text(
@@ -153,6 +169,107 @@ class ReleaseConfigurationTests(unittest.TestCase):
         self.assertIn('"network"', config)
         self.assertIn('"battery"', config)
         self.assertIn('"{:%H:%M}\\n{:%d.%m.%Y}"', config)
+
+    def test_screenshot_and_clipboard_history_are_available_in_both_sessions(self):
+        labwc = (ROOT / "configs" / "desktop" / "labwc" / "rc.xml").read_text(
+            encoding="utf-8"
+        )
+        openbox = (ROOT / "configs" / "desktop" / "openbox" / "rc.xml").read_text(
+            encoding="utf-8"
+        )
+        desktop = (ROOT / "overlay" / "srcpkgs" / "werkos-desktop" / "template").read_text(
+            encoding="utf-8"
+        )
+        configs = (ROOT / "overlay" / "srcpkgs" / "werkos-configs" / "template").read_text(
+            encoding="utf-8"
+        )
+        screenshot = (ROOT / "configs" / "bin" / "werkos-screenshot").read_text(
+            encoding="utf-8"
+        )
+        clipboard = (ROOT / "configs" / "bin" / "werkos-clipboard").read_text(
+            encoding="utf-8"
+        )
+        for session in (labwc, openbox):
+            self.assertIn('key="W-S-s"', session)
+            self.assertIn('key="W-v"', session)
+            self.assertIn("werkos-screenshot", session)
+            self.assertIn("werkos-clipboard show", session)
+        for package in ("cliphist", "xclip", "maim"):
+            self.assertIn(f" {package}\n", desktop)
+        self.assertIn('vinstall "${FILESDIR}/bin/werkos-screenshot" 755 usr/bin', configs)
+        self.assertIn('vinstall "${FILESDIR}/bin/werkos-clipboard" 755 usr/bin', configs)
+        self.assertIn("wl-copy --type image/png", screenshot)
+        self.assertIn("xclip -selection clipboard -t image/png", screenshot)
+        self.assertIn("wl-paste --watch cliphist store", clipboard)
+        self.assertIn('"${XDG_RUNTIME_DIR%/}/werkos-clipboard"', clipboard)
+        self.assertIn('CLIPHIST_DB_PATH=', clipboard)
+        self.assertIn('CLIPHIST_MAX_ITEMS=30', clipboard)
+        self.assertIn("cliphist wipe", clipboard)
+
+    def test_foot_uses_windows_friendly_copy_and_paste_keys(self):
+        foot = (ROOT / "configs" / "desktop" / "foot" / "foot.ini").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("clipboard-copy=Control+c", foot)
+        self.assertIn("clipboard-paste=Control+v", foot)
+        self.assertIn(r"\x03=Control+Alt+c", foot)
+
+    def test_windows_shortcuts_match_across_wayland_and_x11(self):
+        labwc = (ROOT / "configs" / "desktop" / "labwc" / "rc.xml").read_text(
+            encoding="utf-8"
+        )
+        openbox = (ROOT / "configs" / "desktop" / "openbox" / "rc.xml").read_text(
+            encoding="utf-8"
+        )
+        configs = (ROOT / "overlay" / "srcpkgs" / "werkos-configs" / "template").read_text(
+            encoding="utf-8"
+        )
+        desktop = (ROOT / "overlay" / "srcpkgs" / "werkos-desktop" / "template").read_text(
+            encoding="utf-8"
+        )
+        for session in (labwc, openbox):
+            for shortcut in ('key="W-Space"', 'key="W-d"', 'key="W-i"', 'key="W-a"', 'key="W-n"', 'key="W-p"', 'key="W-r"', 'key="W-x"', 'key="W-Tab"', 'key="W-S-Tab"', 'key="A-Tab"', 'key="A-S-Tab"'):
+                self.assertIn(shortcut, session)
+            for command in ("werkos-control", "werkos-run", "werkos-power", "werkos-lock"):
+                self.assertIn(command, session)
+            self.assertIn("ToggleShowDesktop", session)
+        self.assertIn('vinstall "${FILESDIR}/bin/werkos-lock" 755 usr/bin', configs)
+        self.assertIn('vinstall "${FILESDIR}/bin/werkos-power" 755 usr/bin', configs)
+        self.assertIn('vinstall "${FILESDIR}/bin/werkos-run" 755 usr/bin', configs)
+        self.assertIn('vinstall "${FILESDIR}/bin/werkos-notifications" 755 usr/bin', configs)
+        self.assertIn('vinstall "${FILESDIR}/bin/werkos-display" 755 usr/bin', configs)
+        self.assertIn('vinstall "${FILESDIR}/bin/werkos-startup" 755 usr/bin', configs)
+        self.assertIn("\n i3lock\n", desktop)
+
+    def test_keyboard_layout_toggle_is_configured_for_both_sessions(self):
+        xorg = (ROOT / "configs" / "xorg.conf.d" / "00-werkos-keyboard.conf").read_text(
+            encoding="utf-8"
+        )
+        labwc_session = (
+            ROOT / "configs" / "desktop" / "sessions" / "werkos-labwc.desktop"
+        ).read_text(encoding="utf-8")
+        labwc_wrapper = (ROOT / "configs" / "bin" / "werkos-labwc-session").read_text(
+            encoding="utf-8"
+        )
+        configs = (ROOT / "overlay" / "srcpkgs" / "werkos-configs" / "template").read_text(
+            encoding="utf-8"
+        )
+        base = (ROOT / "overlay" / "srcpkgs" / "werkos-base" / "template").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('Option "XkbLayout" "us,ua"', xorg)
+        self.assertIn('Option "XkbOptions" "grp:alt_shift_toggle"', xorg)
+        self.assertIn("Exec=werkos-labwc-session", labwc_session)
+        self.assertIn('XKB_DEFAULT_LAYOUT="$keyboard_layouts"', labwc_wrapper)
+        self.assertIn('XKB_DEFAULT_OPTIONS="grp:alt_shift_toggle"', labwc_wrapper)
+        self.assertIn("invalid KEYBOARD_LAYOUTS value", labwc_wrapper)
+        self.assertIn("exit 1", labwc_wrapper)
+        self.assertIn(
+            'vinstall "${FILESDIR}/xorg.conf.d/00-werkos-keyboard.conf" 644 usr/share/X11/xorg.conf.d',
+            configs,
+        )
+        self.assertIn("revision=5", base)
+        self.assertIn("revision=10", configs)
 
     def test_kernel_headers_build_symlink_directory_exists(self):
         template = (ROOT / "overlay" / "srcpkgs" / "linux-werkos" / "template").read_text(
@@ -180,6 +297,119 @@ class ReleaseConfigurationTests(unittest.TestCase):
         self.assertIn("set_show_editor(True)", control)
         self.assertIn("set_use_alpha(False)", control)
         self.assertIn(" openrgb\n", base)
+
+    def test_control_center_has_keyboard_device_and_power_settings(self):
+        control = (ROOT / "configs" / "bin" / "werkos-control").read_text(encoding="utf-8")
+        session = (ROOT / "configs" / "desktop" / "sessions" / "werkos-labwc.desktop").read_text(
+            encoding="utf-8"
+        )
+        labwc_autostart = (ROOT / "configs" / "desktop" / "labwc" / "autostart").read_text(
+            encoding="utf-8"
+        )
+        openbox_autostart = (ROOT / "configs" / "desktop" / "openbox" / "autostart").read_text(
+            encoding="utf-8"
+        )
+        configs = (ROOT / "overlay" / "srcpkgs" / "werkos-configs" / "template").read_text(
+            encoding="utf-8"
+        )
+        desktop = (ROOT / "overlay" / "srcpkgs" / "werkos-desktop" / "template").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("make_keyboard_page", control)
+        self.assertIn("KEYBOARD_LAYOUTS", control)
+        self.assertIn("make_devices_page", control)
+        self.assertIn("wdisplays", control)
+        self.assertIn("arandr", control)
+        self.assertIn("pavucontrol", control)
+        self.assertIn("make_power_page", control)
+        self.assertIn("SCREEN_LOCK_TIMEOUT", control)
+        for shortcut in ("Win+Shift+S", "Win+V", "Ctrl+C / Ctrl+V"):
+            self.assertIn(shortcut, control)
+        self.assertIn("Exec=werkos-labwc-session", session)
+        self.assertIn("werkos-idle", labwc_autostart)
+        self.assertIn("werkos-idle", openbox_autostart)
+        self.assertIn("werkos-keyboard apply", openbox_autostart)
+        for script in ("werkos-idle", "werkos-keyboard", "werkos-labwc-session"):
+            self.assertIn(f'vinstall "${{FILESDIR}}/bin/{script}" 755 usr/bin', configs)
+        for package in ("wdisplays", "arandr", "setxkbmap", "xautolock"):
+            self.assertIn(f" {package}\n", desktop)
+
+    def test_bluetooth_is_available_from_tray_and_control_center(self):
+        control = (ROOT / "configs" / "bin" / "werkos-control").read_text(encoding="utf-8")
+        waybar = (ROOT / "configs" / "desktop" / "waybar" / "config.jsonc").read_text(
+            encoding="utf-8"
+        )
+        labwc = (ROOT / "configs" / "desktop" / "labwc" / "autostart").read_text(
+            encoding="utf-8"
+        )
+        openbox = (ROOT / "configs" / "desktop" / "openbox" / "autostart").read_text(
+            encoding="utf-8"
+        )
+        base = (ROOT / "overlay" / "srcpkgs" / "werkos-base" / "template").read_text(
+            encoding="utf-8"
+        )
+        desktop = (ROOT / "overlay" / "srcpkgs" / "werkos-desktop" / "template").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('"bluetooth"', waybar)
+        self.assertIn('"on-click": "blueman-manager"', waybar)
+        self.assertIn("blueman-applet", labwc)
+        self.assertIn("blueman-applet", openbox)
+        self.assertIn("bluez", base)
+        self.assertIn("blueman", desktop)
+        self.assertIn("bluetoothctl", control)
+        self.assertIn("blueman-manager", control)
+
+    def test_desktop_wallpaper_conky_and_package_catalog(self):
+        control = (ROOT / "configs" / "bin" / "werkos-control").read_text(encoding="utf-8")
+        wallpaper = (ROOT / "configs" / "bin" / "werkos-wallpaper").read_text(
+            encoding="utf-8"
+        )
+        conky_script = (ROOT / "configs" / "bin" / "werkos-conky").read_text(
+            encoding="utf-8"
+        )
+        conky_config = (ROOT / "configs" / "desktop" / "conky" / "werkos.conf").read_text(
+            encoding="utf-8"
+        )
+        configs = (ROOT / "overlay" / "srcpkgs" / "werkos-configs" / "template").read_text(
+            encoding="utf-8"
+        )
+        for autostart in (
+            ROOT / "configs" / "desktop" / "labwc" / "autostart",
+            ROOT / "configs" / "desktop" / "openbox" / "autostart",
+        ):
+            content = autostart.read_text(encoding="utf-8")
+            self.assertIn("werkos-wallpaper", content)
+            self.assertIn("werkos-conky", content)
+        for feature in (
+            "make_desktop_page",
+            "choose_wallpaper",
+            "CONKY_ENABLED",
+            "make_accessibility_page",
+            "LARGE_TEXT",
+            "make_apps_page",
+            "startup-apps.conf",
+            "xdg-mime",
+            "edit_hotkeys",
+            "hotkeys-{session}.conf",
+            "make_package_page",
+            "xbps-query",
+            "xbps-install",
+            "pkexec",
+        ):
+            self.assertIn(feature, control)
+        self.assertIn("WALLPAPER", wallpaper)
+        self.assertIn("swaybg", wallpaper)
+        self.assertIn("feh --bg-fill", wallpaper)
+        self.assertIn("exec conky --config=", conky_script)
+        self.assertIn("cpu cpu0", conky_config)
+        self.assertIn("window.notebook.set_current_page(6)", control)
+        self.assertIn("self.notebook.set_current_page(8)", control)
+        self.assertIn('vinstall "${FILESDIR}/bin/werkos-conky" 755 usr/bin', configs)
+        self.assertIn(
+            'vinstall "${FILESDIR}/desktop/conky/werkos.conf" 644 usr/share/werkos/conky',
+            configs,
+        )
 
     def test_build_workflow_defaults_to_custom_kernel(self):
         workflow = (ROOT / ".github" / "workflows" / "build-packages-and-iso.yml").read_text(

@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
+import copy
+import configparser
 import os
 import re
+import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import gi
@@ -18,6 +23,11 @@ USER_DEFAULTS = {
     "MANGOHUD": "0",
     "LOW_LATENCY_AUDIO": "0",
     "POWER_PROFILE": "balanced",
+    "KEYBOARD_LAYOUTS": "us,ua",
+    "SCREEN_LOCK_TIMEOUT": "900",
+    "WALLPAPER": "",
+    "CONKY_ENABLED": "0",
+    "LARGE_TEXT": "0",
     "ACCENT": "#f5b027",
 }
 USER_VALUES = {
@@ -25,15 +35,39 @@ USER_VALUES = {
     "MANGOHUD": {"0", "1"},
     "LOW_LATENCY_AUDIO": {"0", "1"},
     "POWER_PROFILE": {"balanced", "performance", "power-saver"},
+    "KEYBOARD_LAYOUTS": {"us,ua", "ua,us"},
+    "SCREEN_LOCK_TIMEOUT": {"0", "300", "600", "900", "1800"},
+    "WALLPAPER": set(),
+    "CONKY_ENABLED": {"0", "1"},
+    "LARGE_TEXT": {"0", "1"},
     "ACCENT": set(),
 }
+HOTKEYS = (
+    ("start", "Пошук програм", "W-Space", "Execute", ("fuzzel", "dmenu_run")),
+    ("desktop", "Показати робочий стіл", "W-d", "ToggleShowDesktop", ()),
+    ("terminal", "Термінал", "W-Return", "Execute", ("foot",)),
+    ("settings", "Центр керування", "W-i", "Execute", ("werkos-control",)),
+    ("run", "Запустити програму", "W-r", "Execute", ("werkos-run",)),
+    ("power", "Меню живлення", "W-x", "Execute", ("werkos-power",)),
+    ("files", "Файловий менеджер", "W-e", "Execute", ("pcmanfm-qt",)),
+    ("lock", "Заблокувати екран", "W-l", "Execute", ("werkos-lock",)),
+    ("screenshot", "Знімок екрана", "W-S-s", "Execute", ("werkos-screenshot",)),
+    ("clipboard", "Історія буфера", "W-v", "Execute", ("werkos-clipboard show",)),
+    ("quick", "Швидкі налаштування", "W-a", "Execute", ("werkos-control --quick-settings",)),
+    ("notifications", "Не турбувати", "W-n", "Execute", ("werkos-notifications",)),
+    ("display", "Налаштування дисплея", "W-p", "Execute", ("werkos-display",)),
+    ("switch_next", "Наступне вікно", "W-Tab", "NextWindow", ()),
+    ("switch_previous", "Попереднє вікно", "W-S-Tab", "PreviousWindow", ()),
+)
 SERVICE_NAMES = {
     "scx": "werkos-scx",
     "firewall": "nftables",
     "dnscrypt": "dnscrypt-proxy",
 }
 CONFIG_HOME = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config")))
+DATA_HOME = Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local" / "share")))
 USER_SETTINGS = CONFIG_HOME / "werkos" / "control.conf"
+STARTUP_APPS_FILE = CONFIG_HOME / "werkos" / "startup-apps.conf"
 PIPEWIRE_OVERRIDE = CONFIG_HOME / "pipewire" / "pipewire.conf.d" / "90-werkos-control.conf"
 SYSTEM_SETTINGS = Path("/etc/werkos/control.conf")
 HELPER = "/usr/libexec/werkos-control-system"
@@ -52,6 +86,12 @@ def load_user_settings():
             raise ValueError(f"Некоректне налаштування у {USER_SETTINGS}:{line_number}")
         if key == "ACCENT":
             if not re.fullmatch(r"#[0-9A-Fa-f]{6}", value):
+                raise ValueError(f"Некоректне налаштування у {USER_SETTINGS}:{line_number}")
+        elif key == "WALLPAPER":
+            if value and (
+                not Path(value).is_absolute()
+                or any(character in value for character in ("\n", "\r", "\0"))
+            ):
                 raise ValueError(f"Некоректне налаштування у {USER_SETTINGS}:{line_number}")
         elif value not in USER_VALUES[key]:
             raise ValueError(f"Некоректне налаштування у {USER_SETTINGS}:{line_number}")
@@ -163,6 +203,8 @@ class WerkOSControl(Gtk.Window):
         self.settings = settings
         self.updating = True
         self.active_power_profile = self.current_power_profile()
+        self.package_install_active = False
+        self.package_search_generation = 0
         self.set_default_size(820, 680)
         self.set_border_width(18)
         self.service_status_labels = {}
@@ -175,14 +217,21 @@ class WerkOSControl(Gtk.Window):
         heading.set_xalign(0)
         root.pack_start(heading, False, False, 0)
 
-        notebook = Gtk.Notebook()
-        root.pack_start(notebook, True, True, 0)
-        notebook.append_page(self.make_gaming_page(), Gtk.Label(label="Ігри"))
-        notebook.append_page(self.make_privacy_page(), Gtk.Label(label="Приватність"))
-        notebook.append_page(self.make_security_page(), Gtk.Label(label="Захист"))
-        notebook.append_page(self.make_tools_page(), Gtk.Label(label="Зручність"))
-        notebook.append_page(self.make_monitor_page(), Gtk.Label(label="Навантаження"))
-        notebook.append_page(self.make_lighting_page(), Gtk.Label(label="Підсвітка"))
+        self.notebook = Gtk.Notebook()
+        root.pack_start(self.notebook, True, True, 0)
+        self.notebook.append_page(self.make_gaming_page(), Gtk.Label(label="Ігри"))
+        self.notebook.append_page(self.make_privacy_page(), Gtk.Label(label="Приватність"))
+        self.notebook.append_page(self.make_security_page(), Gtk.Label(label="Захист"))
+        self.notebook.append_page(self.make_tools_page(), Gtk.Label(label="Зручність"))
+        self.notebook.append_page(self.make_accessibility_page(), Gtk.Label(label="Доступність"))
+        self.notebook.append_page(self.make_keyboard_page(), Gtk.Label(label="Клавіатура"))
+        self.notebook.append_page(self.make_devices_page(), Gtk.Label(label="Екран і звук"))
+        self.notebook.append_page(self.make_desktop_page(), Gtk.Label(label="Робочий стіл"))
+        self.notebook.append_page(self.make_package_page(), Gtk.Label(label="Шрифти й пакети"))
+        self.notebook.append_page(self.make_apps_page(), Gtk.Label(label="Програми"))
+        self.notebook.append_page(self.make_power_page(), Gtk.Label(label="Живлення"))
+        self.notebook.append_page(self.make_monitor_page(), Gtk.Label(label="Навантаження"))
+        self.notebook.append_page(self.make_lighting_page(), Gtk.Label(label="Підсвітка"))
 
         self.status_label = Gtk.Label(label="Перемикачі застосовуються одразу.")
         self.status_label.set_xalign(0)
@@ -243,21 +292,6 @@ class WerkOSControl(Gtk.Window):
             self.user_toggle,
             "LOW_LATENCY_AUDIO",
         )
-
-        power_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
-        label = Gtk.Label(label="Профіль живлення")
-        label.set_xalign(0)
-        power_row.pack_start(label, True, True, 0)
-        self.power_profile = Gtk.ComboBoxText()
-        self.power_profile.append("balanced", "Збалансований")
-        self.power_profile.append("performance", "Максимальна продуктивність")
-        self.power_profile.append("power-saver", "Енергоощадний")
-        self.power_profile.set_active_id(
-            self.active_power_profile or self.settings["POWER_PROFILE"]
-        )
-        self.power_profile.connect("changed", self.power_profile_changed)
-        power_row.pack_end(self.power_profile, False, False, 0)
-        page.pack_start(power_row, False, False, 0)
 
         detail = Gtk.Label(
             label="Зменшення аудіобуфера може спричинити тріск або пропуски на слабшому обладнанні. "
@@ -349,6 +383,611 @@ class WerkOSControl(Gtk.Window):
             "clicked", self.run_system_command, "werkos-snapshot", "create", "manual"
         )
         page.pack_start(snapshot_button, False, False, 0)
+        return page
+
+    def make_accessibility_page(self):
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        page.set_border_width(14)
+
+        font_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        font_label = Gtk.Label(label="Збільшений текст")
+        font_label.set_xalign(0)
+        font_row.pack_start(font_label, True, True, 0)
+        self.large_text_toggle = Gtk.Switch()
+        self.large_text_toggle.set_active(self.settings["LARGE_TEXT"] == "1")
+        self.large_text_toggle.connect("notify::active", self.large_text_changed)
+        font_row.pack_end(self.large_text_toggle, False, False, 0)
+        page.pack_start(font_row, False, False, 0)
+
+        note = Gtk.Label(
+            label=(
+                "Збільшений шрифт застосовується до GTK3/GTK4 програм після їх перезапуску. "
+                "Екранний диктор та екранна клавіатура доступні як окремі пакети."
+            )
+        )
+        note.set_xalign(0)
+        note.set_line_wrap(True)
+        page.pack_start(note, False, False, 0)
+
+        actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        screen_reader = Gtk.Button(label="Запустити Orca")
+        screen_reader.connect("clicked", self.launch_desktop_tool, "orca")
+        on_screen_keyboard = Gtk.Button(label="Запустити екранну клавіатуру")
+        on_screen_keyboard.connect("clicked", self.launch_desktop_tool, "onboard")
+        actions.pack_start(screen_reader, False, False, 0)
+        actions.pack_start(on_screen_keyboard, False, False, 0)
+        page.pack_start(actions, False, False, 0)
+        return page
+
+    def make_keyboard_page(self):
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        page.set_border_width(14)
+
+        layout_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        layout_label = Gtk.Label(label="Початкова розкладка")
+        layout_label.set_xalign(0)
+        layout_row.pack_start(layout_label, True, True, 0)
+        self.keyboard_layout = Gtk.ComboBoxText()
+        self.keyboard_layout.append("us,ua", "English, потім українська")
+        self.keyboard_layout.append("ua,us", "Українська, потім English")
+        self.keyboard_layout.set_active_id(self.settings["KEYBOARD_LAYOUTS"])
+        self.keyboard_layout.connect("changed", self.keyboard_layout_changed)
+        layout_row.pack_end(self.keyboard_layout, False, False, 0)
+        page.pack_start(layout_row, False, False, 0)
+
+        note = Gtk.Label(
+            label="Alt+Shift перемикає між English (US) та українською. "
+            "У Wayland нова початкова розкладка застосовується після повторного входу; "
+            "в X11 — одразу."
+        )
+        note.set_xalign(0)
+        note.set_line_wrap(True)
+        page.pack_start(note, False, False, 0)
+
+        shortcuts = Gtk.Label(
+            label=(
+                "Win+Space — меню програм · Win+D — робочий стіл · "
+                "Win+Enter — термінал · Win+E — файли · Win+I — Центр керування · "
+                "Win+R — запуск · Win+L — блокування · Win+X — живлення · "
+                "Win+A — швидкі налаштування · Win+N — не турбувати · Win+P — дисплеї · "
+                "Win+Tab — перемикання вікон\n"
+                "Win+Shift+S або Print — знімок екрана в буфер · "
+                "Win+V — історія буфера обміну\n"
+                "У Foot: Ctrl+C / Ctrl+V — копіювати / вставити, "
+                "Ctrl+Alt+C — перервати команду."
+            )
+        )
+        shortcuts.set_xalign(0)
+        shortcuts.set_line_wrap(True)
+        shortcuts.set_margin_top(12)
+        page.pack_start(shortcuts, False, False, 0)
+
+        edit_hotkeys = Gtk.Button(label="Редагувати глобальні комбінації…")
+        edit_hotkeys.connect("clicked", self.edit_hotkeys)
+        page.pack_start(edit_hotkeys, False, False, 0)
+
+        self.keyboard_status = Gtk.Label(label="Глобальні комбінації однакові для Labwc і Openbox.")
+        self.keyboard_status.set_xalign(0)
+        self.keyboard_status.set_line_wrap(True)
+        page.pack_start(self.keyboard_status, False, False, 0)
+        return page
+
+    @staticmethod
+    def xml_local_name(element):
+        if not isinstance(element.tag, str):
+            return ""
+        return element.tag.rsplit("}", 1)[-1]
+
+    @classmethod
+    def find_hotkey_binding(cls, root, key, spec):
+        _, _, _, expected_action, command_fragments = spec
+        for binding in root.iter():
+            if cls.xml_local_name(binding) != "keybind" or binding.get("key") != key:
+                continue
+            for action in binding:
+                if cls.xml_local_name(action) != "action":
+                    continue
+                if action.get("name") != expected_action:
+                    continue
+                command = action.get("command", "")
+                for child in action:
+                    if cls.xml_local_name(child) == "command" and child.text:
+                        command += " " + child.text
+                if not command_fragments or any(fragment in command for fragment in command_fragments):
+                    return binding
+        return None
+
+    @staticmethod
+    def valid_hotkey(value):
+        parts = value.split("-")
+        if len(parts) < 2:
+            return False
+        modifiers, key = parts[:-1], parts[-1]
+        if (
+            not modifiers
+            or len(modifiers) != len(set(modifiers))
+            or any(modifier not in {"W", "A", "C", "S"} for modifier in modifiers)
+            or not any(modifier in {"W", "A", "C"} for modifier in modifiers)
+        ):
+            return False
+        return bool(re.fullmatch(r"[A-Za-z0-9_]+", key))
+
+    def load_hotkey_editor_state(self):
+        if os.environ.get("WAYLAND_DISPLAY"):
+            session = "labwc"
+        elif os.environ.get("DISPLAY"):
+            session = "openbox"
+        else:
+            raise RuntimeError("Немає активного графічного сеансу для редагування клавіш.")
+
+        config_path = CONFIG_HOME / session / "rc.xml"
+        hotkeys_file = CONFIG_HOME / "werkos" / f"hotkeys-{session}.conf"
+        template_path = Path("/etc/skel/.config") / session / "rc.xml"
+        source_path = config_path if config_path.is_file() else template_path
+        if not source_path.is_file():
+            raise OSError(f"Не знайдено конфігурацію гарячих клавіш: {source_path}")
+
+        parser = ET.XMLParser(target=ET.TreeBuilder(insert_comments=True))
+        tree = ET.parse(source_path, parser=parser)
+        root = tree.getroot()
+        template_root = root
+        if config_path.is_file() and template_path.is_file():
+            template_tree = ET.parse(
+                template_path,
+                parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True)),
+            )
+            template_root = template_tree.getroot()
+
+        saved = {}
+        if hotkeys_file.exists():
+            for line_number, line in enumerate(
+                hotkeys_file.read_text(encoding="utf-8").splitlines(), 1
+            ):
+                if not line:
+                    continue
+                name, separator, key = line.partition("=")
+                if (
+                    not separator
+                    or name not in {spec[0] for spec in HOTKEYS}
+                    or not self.valid_hotkey(key)
+                ):
+                    raise ValueError(f"Некоректна комбінація у {hotkeys_file}:{line_number}")
+                saved[name] = key
+
+        bindings = {}
+        pending = {}
+        values = {}
+        for spec in HOTKEYS:
+            name, _, default, _, _ = spec
+            selected = saved.get(name, default)
+            binding = self.find_hotkey_binding(root, selected, spec)
+            if binding is None and selected != default:
+                selected = default
+                binding = self.find_hotkey_binding(root, selected, spec)
+            if binding is None:
+                binding = self.find_hotkey_binding(template_root, default, spec)
+                if binding is None:
+                    raise ValueError(f"Шаблон не містить комбінації «{spec[1]}».")
+                pending[name] = copy.deepcopy(binding)
+            else:
+                bindings[name] = binding
+            values[name] = selected
+        return session, config_path, tree, values, bindings, pending, hotkeys_file
+
+    def edit_hotkeys(self, _button):
+        try:
+            state = self.load_hotkey_editor_state()
+        except (OSError, ValueError, ET.ParseError, RuntimeError) as error:
+            self.show_error(str(error))
+            return
+
+        _, _, _, values, _, _, _ = state
+        dialog = Gtk.Dialog(
+            title="Глобальні комбінації клавіш",
+            transient_for=self,
+            flags=Gtk.DialogFlags.MODAL,
+        )
+        dialog.add_buttons(
+            Gtk.STOCK_CANCEL,
+            Gtk.ResponseType.CANCEL,
+            "Зберегти",
+            Gtk.ResponseType.OK,
+        )
+        dialog.set_default_size(520, 540)
+        grid = Gtk.Grid(column_spacing=12, row_spacing=8, margin=12)
+        dialog.get_content_area().pack_start(grid, True, True, 0)
+        entries = {}
+        for row, spec in enumerate(HOTKEYS):
+            name, label, _, _, _ = spec
+            title = Gtk.Label(label=label)
+            title.set_xalign(0)
+            entry = Gtk.Entry()
+            entry.set_text(values[name])
+            entry.set_placeholder_text("Наприклад W-S-s")
+            grid.attach(title, 0, row, 1, 1)
+            grid.attach(entry, 1, row, 1, 1)
+            entries[name] = entry
+        response = dialog.run()
+        selected = {name: entry.get_text().strip() for name, entry in entries.items()}
+        dialog.destroy()
+        if response != Gtk.ResponseType.OK:
+            return
+
+        try:
+            self.save_hotkeys(selected, state)
+        except (OSError, ValueError, ET.ParseError, RuntimeError) as error:
+            self.show_error(str(error))
+            return
+        self.keyboard_status.set_text(
+            "Комбінації збережено. Вони застосуються після повторного входу в сеанс."
+        )
+
+    def save_hotkeys(self, selected, state):
+        session, config_path, tree, _, bindings, pending, hotkeys_file = state
+        if set(selected) != {spec[0] for spec in HOTKEYS}:
+            raise ValueError("Набір комбінацій неповний.")
+        for name, key in selected.items():
+            if not self.valid_hotkey(key):
+                raise ValueError(f"Некоректна комбінація «{key}». Приклад: W-S-s.")
+        if len(set(selected.values())) != len(selected):
+            raise ValueError("Однакова комбінація призначена кільком діям.")
+
+        root = tree.getroot()
+        target_bindings = set(bindings.values())
+        occupied = {
+            binding.get("key")
+            for binding in root.iter()
+            if self.xml_local_name(binding) == "keybind" and binding not in target_bindings
+        }
+        conflicts = sorted(set(selected.values()) & occupied)
+        if conflicts:
+            raise ValueError("Комбінація вже використовується: " + ", ".join(conflicts))
+
+        keyboard = next(
+            (element for element in root.iter() if self.xml_local_name(element) == "keyboard"),
+            None,
+        )
+        if keyboard is None:
+            raise ValueError("У конфігурації немає секції клавіатури.")
+        for spec in HOTKEYS:
+            name = spec[0]
+            binding = bindings.get(name)
+            if binding is None:
+                binding = pending[name]
+                keyboard.append(binding)
+            binding.set("key", selected[name])
+
+        namespace = "http://openbox.org/3.4/rc"
+        if session == "openbox":
+            ET.register_namespace("", namespace)
+        ET.indent(tree, space="  ")
+        config_bytes = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+        keymap_bytes = "".join(
+            f"{spec[0]}={selected[spec[0]]}\n" for spec in HOTKEYS
+        ).encode("utf-8")
+        old_config = config_path.read_bytes() if config_path.is_file() else None
+        old_keymap = hotkeys_file.read_bytes() if hotkeys_file.is_file() else None
+        self.write_user_file(hotkeys_file, keymap_bytes)
+        try:
+            self.write_user_file(config_path, config_bytes)
+        except OSError as error:
+            try:
+                if old_keymap is None:
+                    hotkeys_file.unlink(missing_ok=True)
+                else:
+                    self.write_user_file(hotkeys_file, old_keymap)
+                if old_config is not None:
+                    self.write_user_file(config_path, old_config)
+            except OSError as rollback_error:
+                raise RuntimeError(f"{error}; помилка відновлення: {rollback_error}") from error
+            raise
+
+    @staticmethod
+    def write_user_file(path, contents):
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fd, temporary_path = tempfile.mkstemp(dir=path.parent, prefix=".werkos-")
+        try:
+            with os.fdopen(fd, "wb") as target:
+                os.fchmod(target.fileno(), 0o600)
+                target.write(contents)
+                target.flush()
+                os.fsync(target.fileno())
+            os.replace(temporary_path, path)
+        except Exception:
+            try:
+                os.unlink(temporary_path)
+            except FileNotFoundError:
+                pass
+            raise
+
+    def make_devices_page(self):
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        page.set_border_width(14)
+
+        bluetooth_frame = Gtk.Frame(label=" Bluetooth ")
+        bluetooth_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        bluetooth_box.set_border_width(12)
+        bluetooth_frame.add(bluetooth_box)
+        bluetooth_status = Gtk.Label(label=self.bluetooth_status_text())
+        bluetooth_status.set_xalign(0)
+        bluetooth_status.set_line_wrap(True)
+        bluetooth_box.pack_start(bluetooth_status, True, True, 0)
+        bluetooth_button = Gtk.Button(label="Керування пристроями Bluetooth")
+        bluetooth_button.connect("clicked", self.launch_desktop_tool, "blueman-manager")
+        bluetooth_box.pack_end(bluetooth_button, False, False, 0)
+        page.pack_start(bluetooth_frame, False, False, 0)
+
+        display_frame = Gtk.Frame(label=" Екрани ")
+        display_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        display_box.set_border_width(12)
+        display_frame.add(display_box)
+        display_tool = "wdisplays" if os.environ.get("WAYLAND_DISPLAY") else "arandr"
+        display_label = (
+            "Налаштуйте роздільність, розташування та частоту оновлення моніторів."
+        )
+        display_note = Gtk.Label(label=display_label)
+        display_note.set_xalign(0)
+        display_note.set_line_wrap(True)
+        display_box.pack_start(display_note, False, False, 0)
+        display_button = Gtk.Button(label="Відкрити налаштування моніторів")
+        display_button.connect("clicked", self.launch_desktop_tool, display_tool)
+        display_box.pack_start(display_button, False, False, 0)
+        page.pack_start(display_frame, False, False, 0)
+
+        audio_frame = Gtk.Frame(label=" Звук ")
+        audio_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        audio_box.set_border_width(12)
+        audio_frame.add(audio_box)
+        audio_note = Gtk.Label(
+            label="Вибір виходу й мікрофона, гучність програм та вимкнення звуку."
+        )
+        audio_note.set_xalign(0)
+        audio_note.set_line_wrap(True)
+        audio_box.pack_start(audio_note, False, False, 0)
+        audio_button = Gtk.Button(label="Відкрити налаштування звуку")
+        audio_button.connect("clicked", self.launch_desktop_tool, "pavucontrol")
+        audio_box.pack_start(audio_button, False, False, 0)
+        page.pack_start(audio_frame, False, False, 0)
+
+        input_frame = Gtk.Frame(label=" Миша й тачпад ")
+        input_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        input_box.set_border_width(12)
+        input_frame.add(input_box)
+        input_note = Gtk.Label(
+            label=(
+                "У Wayland увімкнено натискання та природне прокручування тачпада. "
+                "У X11 доступний окремий конфігуратор LXInput."
+            )
+        )
+        input_note.set_xalign(0)
+        input_note.set_line_wrap(True)
+        input_box.pack_start(input_note, False, False, 0)
+        input_button = Gtk.Button(label="Налаштувати мишу й тачпад (X11)")
+        input_button.connect("clicked", self.open_pointer_settings)
+        input_box.pack_start(input_button, False, False, 0)
+        page.pack_start(input_frame, False, False, 0)
+
+        note = Gtk.Label(
+            label="Яскравість екрана та колірні налаштування доступні у вкладці «Підсвітка»."
+        )
+        note.set_xalign(0)
+        note.set_line_wrap(True)
+        page.pack_start(note, False, False, 4)
+        return page
+
+    def make_desktop_page(self):
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        page.set_border_width(14)
+
+        wallpaper_frame = Gtk.Frame(label=" Заставка ")
+        wallpaper_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        wallpaper_box.set_border_width(12)
+        wallpaper_frame.add(wallpaper_box)
+        self.wallpaper_status = Gtk.Label()
+        self.wallpaper_status.set_xalign(0)
+        self.wallpaper_status.set_line_wrap(True)
+        self.update_wallpaper_status()
+        wallpaper_box.pack_start(self.wallpaper_status, False, False, 0)
+        wallpaper_actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        choose_wallpaper = Gtk.Button(label="Вибрати файл…")
+        choose_wallpaper.connect("clicked", self.choose_wallpaper)
+        reset_wallpaper = Gtk.Button(label="Заставка WerkOS")
+        reset_wallpaper.connect("clicked", self.reset_wallpaper)
+        wallpaper_actions.pack_start(choose_wallpaper, False, False, 0)
+        wallpaper_actions.pack_start(reset_wallpaper, False, False, 0)
+        wallpaper_box.pack_start(wallpaper_actions, False, False, 0)
+        page.pack_start(wallpaper_frame, False, False, 0)
+
+        conky_frame = Gtk.Frame(label=" Conky — віджети робочого столу ")
+        conky_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        conky_box.set_border_width(12)
+        conky_frame.add(conky_box)
+        conky_note = Gtk.Label(
+            label=(
+                "Conky показує годинник і системну інформацію на робочому столі. "
+                "Після встановлення можна ввімкнути автозапуск. "
+                "У Wayland відображення залежить від підтримки XWayland."
+            )
+        )
+        conky_note.set_xalign(0)
+        conky_note.set_line_wrap(True)
+        conky_box.pack_start(conky_note, False, False, 0)
+        conky_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        self.conky_status = Gtk.Label()
+        self.conky_status.set_xalign(0)
+        conky_row.pack_start(self.conky_status, True, True, 0)
+        self.conky_toggle = Gtk.Switch()
+        self.conky_toggle.set_active(self.settings["CONKY_ENABLED"] == "1")
+        self.conky_toggle.connect("notify::active", self.conky_enabled_changed)
+        conky_row.pack_end(self.conky_toggle, False, False, 0)
+        conky_box.pack_start(conky_row, False, False, 0)
+        self.conky_install_button = Gtk.Button(label="Встановити Conky")
+        self.conky_install_button.connect("clicked", self.install_conky)
+        conky_box.pack_start(self.conky_install_button, False, False, 0)
+        self.refresh_conky_controls()
+        page.pack_start(conky_frame, False, False, 0)
+        return page
+
+    def make_package_page(self):
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        page.set_border_width(14)
+
+        note = Gtk.Label(
+            label=(
+                "Пошук виконується серед пакетів у налаштованих XBPS-репозиторіях. "
+                "Виберіть пакет і підтвердьте встановлення системним запитом пароля. "
+                "Наліпки зазвичай належать окремим програмам; універсального набору "
+                "стікерів для всього робочого столу немає."
+            )
+        )
+        note.set_xalign(0)
+        note.set_line_wrap(True)
+        page.pack_start(note, False, False, 0)
+
+        search_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.package_category = Gtk.ComboBoxText()
+        for category, label in (
+            ("font", "Шрифти"),
+            ("emoji", "Емодзі"),
+            ("icon", "Іконки й теми"),
+            ("cursor", "Курсори"),
+            ("sticker", "Стікери"),
+        ):
+            self.package_category.append(category, label)
+        self.package_category.set_active_id("font")
+        self.package_search_entry = Gtk.SearchEntry()
+        self.package_search_entry.set_placeholder_text("Пошук пакетів…")
+        self.package_search_entry.set_text("font")
+        self.package_search_entry.set_hexpand(True)
+        self.package_search_entry.connect("activate", self.search_packages)
+        search_button = Gtk.Button(label="Знайти")
+        search_button.connect("clicked", self.search_packages)
+        category_button = Gtk.Button(label="Категорія")
+        category_button.connect("clicked", self.search_package_category)
+        search_row.pack_start(self.package_search_entry, True, True, 0)
+        search_row.pack_start(search_button, False, False, 0)
+        search_row.pack_start(category_button, False, False, 0)
+        page.pack_start(search_row, False, False, 0)
+
+        self.package_search_status = Gtk.Label(label="Оберіть категорію або введіть запит.")
+        self.package_search_status.set_xalign(0)
+        page.pack_start(self.package_search_status, False, False, 0)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.package_results = Gtk.ListBox()
+        self.package_results.set_selection_mode(Gtk.SelectionMode.NONE)
+        scroll.add(self.package_results)
+        page.pack_start(scroll, True, True, 0)
+        return page
+
+    def make_apps_page(self):
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        page.set_border_width(14)
+
+        browser_frame = Gtk.Frame(label=" Типовий веббраузер ")
+        browser_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        browser_box.set_border_width(12)
+        browser_frame.add(browser_box)
+        browser_box.pack_start(Gtk.Label(label="HTTP та HTTPS"), True, True, 0)
+        self.default_browser = Gtk.ComboBoxText()
+        self.browser_apps = self.find_browser_apps()
+        for desktop_id, name in self.browser_apps:
+            self.default_browser.append(desktop_id, name)
+        current_browser = self.query_mime_default("x-scheme-handler/http")
+        if current_browser and current_browser not in {app_id for app_id, _ in self.browser_apps}:
+            self.default_browser.append(current_browser, current_browser)
+        if current_browser:
+            self.default_browser.set_active_id(current_browser)
+        elif self.browser_apps:
+            self.default_browser.set_active(0)
+        else:
+            self.default_browser.append("", "Браузери не знайдено")
+            self.default_browser.set_active(0)
+            self.default_browser.set_sensitive(False)
+        self.default_browser.connect("changed", self.default_browser_changed)
+        browser_box.pack_end(self.default_browser, False, False, 0)
+        page.pack_start(browser_frame, False, False, 0)
+
+        startup_frame = Gtk.Frame(label=" Запускати під час входу ")
+        startup_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        startup_box.set_border_width(12)
+        startup_frame.add(startup_box)
+        startup_note = Gtk.Label(
+            label="Додавайте команди програм, які мають запускатися автоматично в кожній сесії."
+        )
+        startup_note.set_xalign(0)
+        startup_note.set_line_wrap(True)
+        startup_box.pack_start(startup_note, False, False, 0)
+        add_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.startup_entry = Gtk.Entry()
+        self.startup_entry.set_placeholder_text("Наприклад: firefox --new-window")
+        self.startup_entry.set_hexpand(True)
+        self.startup_entry.connect("activate", self.add_startup_command)
+        add_button = Gtk.Button(label="Додати")
+        add_button.connect("clicked", self.add_startup_command)
+        add_row.pack_start(self.startup_entry, True, True, 0)
+        add_row.pack_start(add_button, False, False, 0)
+        startup_box.pack_start(add_row, False, False, 0)
+        self.startup_status = Gtk.Label()
+        self.startup_status.set_xalign(0)
+        startup_box.pack_start(self.startup_status, False, False, 0)
+        self.startup_list = Gtk.ListBox()
+        self.startup_list.set_selection_mode(Gtk.SelectionMode.NONE)
+        startup_box.pack_start(self.startup_list, False, False, 0)
+        try:
+            self.startup_commands = self.load_startup_commands()
+            self.startup_status.set_text("Зміни запрацюють після наступного входу.")
+        except (OSError, ValueError) as error:
+            self.startup_commands = []
+            self.startup_status.set_text(f"Не вдалося прочитати список: {error}")
+        self.refresh_startup_command_list()
+        page.pack_start(startup_frame, True, True, 0)
+        return page
+
+    def make_power_page(self):
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        page.set_border_width(14)
+
+        power_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        power_label = Gtk.Label(label="Профіль живлення")
+        power_label.set_xalign(0)
+        power_row.pack_start(power_label, True, True, 0)
+        self.power_profile = Gtk.ComboBoxText()
+        self.power_profile.append("balanced", "Збалансований")
+        self.power_profile.append("performance", "Максимальна продуктивність")
+        self.power_profile.append("power-saver", "Енергоощадний")
+        self.power_profile.set_active_id(
+            self.active_power_profile or self.settings["POWER_PROFILE"]
+        )
+        self.power_profile.connect("changed", self.power_profile_changed)
+        power_row.pack_end(self.power_profile, False, False, 0)
+        page.pack_start(power_row, False, False, 0)
+
+        timeout_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        timeout_label = Gtk.Label(label="Автоматично блокувати екран через")
+        timeout_label.set_xalign(0)
+        timeout_row.pack_start(timeout_label, True, True, 0)
+        self.screen_lock_timeout = Gtk.ComboBoxText()
+        for value, label in (
+            ("0", "Ніколи"),
+            ("300", "5 хвилин"),
+            ("600", "10 хвилин"),
+            ("900", "15 хвилин"),
+            ("1800", "30 хвилин"),
+        ):
+            self.screen_lock_timeout.append(value, label)
+        self.screen_lock_timeout.set_active_id(self.settings["SCREEN_LOCK_TIMEOUT"])
+        self.screen_lock_timeout.connect("changed", self.screen_lock_timeout_changed)
+        timeout_row.pack_end(self.screen_lock_timeout, False, False, 0)
+        page.pack_start(timeout_row, False, False, 0)
+
+        note = Gtk.Label(
+            label="Автоматичне блокування запускається у вибраний час простою. "
+            "Зміна таймера застосовується після повторного входу в сеанс."
+        )
+        note.set_xalign(0)
+        note.set_line_wrap(True)
+        page.pack_start(note, False, False, 0)
         return page
 
     def make_monitor_page(self):
@@ -980,6 +1619,695 @@ class WerkOSControl(Gtk.Window):
             status = runit_service_status(key)
             GLib.idle_add(self.update_service_status, key, status)
 
+    def keyboard_layout_changed(self, combo):
+        if self.updating:
+            return
+        selected = combo.get_active_id()
+        if not selected:
+            return
+
+        previous = self.settings["KEYBOARD_LAYOUTS"]
+        x11_layout_applied = False
+        try:
+            if not os.environ.get("WAYLAND_DISPLAY") and os.environ.get("DISPLAY"):
+                result = subprocess.run(
+                    [
+                        "setxkbmap",
+                        "-layout",
+                        selected,
+                        "-option",
+                        "grp:alt_shift_toggle",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                    check=False,
+                )
+                if result.returncode:
+                    raise RuntimeError(result.stderr.strip() or "Не вдалося змінити розкладку.")
+                x11_layout_applied = True
+            updated = self.settings.copy()
+            updated["KEYBOARD_LAYOUTS"] = selected
+            save_user_settings(updated)
+        except (OSError, subprocess.TimeoutExpired, RuntimeError) as error:
+            if x11_layout_applied:
+                try:
+                    rollback = subprocess.run(
+                        [
+                            "setxkbmap",
+                            "-layout",
+                            previous,
+                            "-option",
+                            "grp:alt_shift_toggle",
+                        ],
+                        capture_output=True,
+                        text=True,
+                        timeout=10,
+                        check=False,
+                    )
+                    if rollback.returncode:
+                        error = RuntimeError(
+                            f"{error}; не вдалося відновити попередню розкладку: "
+                            f"{rollback.stderr.strip()}"
+                        )
+                except (OSError, subprocess.TimeoutExpired) as rollback_error:
+                    error = RuntimeError(
+                        f"{error}; не вдалося відновити попередню розкладку: {rollback_error}"
+                    )
+            self.restore_switch(combo, previous)
+            self.show_error(str(error))
+            return
+
+        self.settings = updated
+        if os.environ.get("WAYLAND_DISPLAY"):
+            self.keyboard_status.set_text(
+                "Розкладку збережено. Новий порядок запрацює після повторного входу в сеанс."
+            )
+        else:
+            self.keyboard_status.set_text("Розкладку клавіатури застосовано.")
+
+    def screen_lock_timeout_changed(self, combo):
+        if self.updating:
+            return
+        selected = combo.get_active_id()
+        if selected not in USER_VALUES["SCREEN_LOCK_TIMEOUT"]:
+            return
+
+        updated = self.settings.copy()
+        updated["SCREEN_LOCK_TIMEOUT"] = selected
+        try:
+            save_user_settings(updated)
+        except OSError as error:
+            self.restore_switch(combo, self.settings["SCREEN_LOCK_TIMEOUT"])
+            self.show_error(str(error))
+            return
+
+        self.settings = updated
+        self.status_label.set_text(
+            "Таймер автоблокування збережено; зміна діятиме після повторного входу в сеанс."
+        )
+
+    def large_text_changed(self, switch, _property):
+        if self.updating:
+            return
+        enabled = switch.get_active()
+        updated = self.settings.copy()
+        updated["LARGE_TEXT"] = "1" if enabled else "0"
+        size = 14 if enabled else 10
+        paths = (
+            CONFIG_HOME / "gtk-3.0" / "settings.ini",
+            CONFIG_HOME / "gtk-4.0" / "settings.ini",
+        )
+        previous_files = {}
+        try:
+            for path in paths:
+                previous_files[path] = path.read_bytes() if path.is_file() else None
+                contents = path.read_text(encoding="utf-8") if path.is_file() else ""
+                self.write_user_file(
+                    path,
+                    self.gtk_font_size_settings(contents, size).encode("utf-8"),
+                )
+            save_user_settings(updated)
+        except (OSError, ValueError) as error:
+            for path, previous in previous_files.items():
+                try:
+                    if previous is None:
+                        path.unlink(missing_ok=True)
+                    else:
+                        self.write_user_file(path, previous)
+                except OSError as rollback_error:
+                    error = RuntimeError(f"{error}; помилка відновлення {path}: {rollback_error}")
+            self.restore_switch(switch, not enabled)
+            self.show_error(str(error))
+            return
+
+        self.settings = updated
+        gtk_settings = Gtk.Settings.get_default()
+        if gtk_settings:
+            gtk_settings.set_property("gtk-font-name", f"Noto Sans {size}")
+        self.status_label.set_text(
+            "Розмір тексту збережено; інші програми застосують його після перезапуску."
+        )
+
+    @staticmethod
+    def gtk_font_size_settings(contents, size):
+        font_pattern = re.compile(r"(?m)^(\s*gtk-font-name\s*=\s*)(.*?)\s*$")
+        match = font_pattern.search(contents)
+        if match:
+            family = re.sub(r"\s+\d+(?:\.\d+)?$", "", match.group(2).strip())
+            replacement = f"{match.group(1)}{family} {size}"
+            return contents[: match.start()] + replacement + contents[match.end() :]
+
+        section = re.search(r"(?m)^\s*\[Settings\]\s*$", contents)
+        if section:
+            insertion = section.end()
+            return contents[:insertion] + f"\ngtk-font-name=Noto Sans {size}" + contents[insertion:]
+        prefix = contents
+        if prefix and not prefix.endswith("\n"):
+            prefix += "\n"
+        return prefix + f"[Settings]\ngtk-font-name=Noto Sans {size}\n"
+
+    def find_browser_apps(self):
+        directories = (
+            Path("/usr/share/applications"),
+            DATA_HOME / "applications",
+        )
+        applications = {}
+        for directory in directories:
+            if not directory.is_dir():
+                continue
+            for desktop_file in sorted(directory.glob("*.desktop")):
+                parser = configparser.ConfigParser(interpolation=None, strict=False)
+                try:
+                    parser.read(desktop_file, encoding="utf-8")
+                    entry = parser["Desktop Entry"]
+                except (OSError, KeyError, configparser.Error):
+                    continue
+                if entry.get("Hidden", "false").lower() == "true":
+                    continue
+                if entry.get("NoDisplay", "false").lower() == "true":
+                    continue
+                mime_types = entry.get("MimeType", "")
+                categories = entry.get("Categories", "")
+                if (
+                    "x-scheme-handler/http" not in mime_types
+                    and "WebBrowser" not in categories
+                ):
+                    continue
+                applications.setdefault(
+                    desktop_file.name,
+                    entry.get("Name", desktop_file.stem),
+                )
+        return sorted(
+            ((desktop_id, name) for desktop_id, name in applications.items()),
+            key=lambda app: app[1].casefold(),
+        )
+
+    @staticmethod
+    def query_mime_default(mime_type):
+        executable = shutil.which("xdg-mime")
+        if not executable:
+            return ""
+        try:
+            result = subprocess.run(
+                [executable, "query", "default", mime_type],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+        return result.stdout.strip() if result.returncode == 0 else ""
+
+    def default_browser_changed(self, combo):
+        if self.updating:
+            return
+        selected = combo.get_active_id()
+        if not selected:
+            return
+        if not re.fullmatch(r"[A-Za-z0-9._+-]+\.desktop", selected):
+            self.show_error("Некоректний ідентифікатор програми.")
+            return
+        executable = shutil.which("xdg-mime")
+        if not executable:
+            self.show_error("Команду xdg-mime не знайдено.")
+            return
+
+        mime_types = ("x-scheme-handler/http", "x-scheme-handler/https")
+        previous = {mime_type: self.query_mime_default(mime_type) for mime_type in mime_types}
+        try:
+            for mime_type in mime_types:
+                result = subprocess.run(
+                    [executable, "default", selected, mime_type],
+                    capture_output=True,
+                    text=True,
+                    timeout=8,
+                    check=False,
+                )
+                if result.returncode:
+                    raise RuntimeError(result.stderr.strip() or f"Не вдалося призначити {mime_type}.")
+        except (OSError, subprocess.TimeoutExpired, RuntimeError) as error:
+            for mime_type, old_default in previous.items():
+                if old_default:
+                    try:
+                        rollback = subprocess.run(
+                            [executable, "default", old_default, mime_type],
+                            capture_output=True,
+                            text=True,
+                            timeout=8,
+                            check=False,
+                        )
+                        if rollback.returncode:
+                            error = RuntimeError(
+                                f"{error}; не вдалося відновити типовий застосунок для {mime_type}"
+                            )
+                    except (OSError, subprocess.TimeoutExpired) as rollback_error:
+                        error = RuntimeError(f"{error}; помилка відновлення: {rollback_error}")
+            self.updating = True
+            old_browser = previous["x-scheme-handler/http"]
+            if old_browser:
+                combo.set_active_id(old_browser)
+            else:
+                combo.set_active(-1)
+            self.updating = False
+            self.show_error(str(error))
+            return
+        self.status_label.set_text(f"Типовий браузер: {selected}.")
+
+    def load_startup_commands(self):
+        if not STARTUP_APPS_FILE.exists():
+            return []
+        commands = []
+        for line_number, line in enumerate(
+            STARTUP_APPS_FILE.read_text(encoding="utf-8").splitlines(), 1
+        ):
+            if not line.strip():
+                continue
+            try:
+                parts = shlex.split(line)
+            except ValueError as error:
+                raise ValueError(f"Некоректна команда в рядку {line_number}: {error}") from error
+            if not parts:
+                continue
+            commands.append(line.strip())
+        return commands
+
+    def save_startup_commands(self, commands):
+        content = "".join(f"{command}\n" for command in commands).encode("utf-8")
+        self.write_user_file(STARTUP_APPS_FILE, content)
+
+    def add_startup_command(self, _widget):
+        command = self.startup_entry.get_text().strip()
+        try:
+            parts = shlex.split(command)
+        except ValueError as error:
+            self.show_error(f"Некоректна команда: {error}")
+            return
+        if not parts:
+            self.show_error("Введіть команду програми.")
+            return
+        if not (shutil.which(parts[0]) or Path(parts[0]).is_file()):
+            self.show_error(f"Програму не знайдено: {parts[0]}")
+            return
+        if command in self.startup_commands:
+            self.startup_status.set_text("Ця команда вже є у списку.")
+            return
+
+        updated = self.startup_commands + [command]
+        try:
+            self.save_startup_commands(updated)
+        except OSError as error:
+            self.show_error(str(error))
+            return
+        self.startup_commands = updated
+        self.startup_entry.set_text("")
+        self.refresh_startup_command_list()
+        self.startup_status.set_text("Команду додано; вона запуститься під час наступного входу.")
+
+    def remove_startup_command(self, _button, index):
+        updated = self.startup_commands.copy()
+        del updated[index]
+        try:
+            self.save_startup_commands(updated)
+        except OSError as error:
+            self.show_error(str(error))
+            return
+        self.startup_commands = updated
+        self.refresh_startup_command_list()
+        self.startup_status.set_text("Команду видалено зі списку автозапуску.")
+
+    def refresh_startup_command_list(self):
+        for row in self.startup_list.get_children():
+            self.startup_list.remove(row)
+        for index, command in enumerate(self.startup_commands):
+            row = Gtk.ListBoxRow()
+            row_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            row_box.set_border_width(4)
+            row.add(row_box)
+            label = Gtk.Label(label=command)
+            label.set_xalign(0)
+            label.set_hexpand(True)
+            row_box.pack_start(label, True, True, 0)
+            remove = Gtk.Button(label="Видалити")
+            remove.connect("clicked", self.remove_startup_command, index)
+            row_box.pack_end(remove, False, False, 0)
+            self.startup_list.add(row)
+        self.startup_list.show_all()
+
+    def open_pointer_settings(self, _button):
+        if os.environ.get("WAYLAND_DISPLAY"):
+            self.status_label.set_text(
+                "Wayland використовує параметри Labwc: натискання та природне прокручування вже ввімкнено."
+            )
+        elif not shutil.which("lxinput"):
+            self.package_search_entry.set_text("lxinput")
+            self.notebook.set_current_page(8)
+            self.search_packages(None)
+        else:
+            self.launch_desktop_tool(None, "lxinput")
+
+    def bluetooth_status_text(self):
+        if not shutil.which("bluetoothctl"):
+            return "Пакет BlueZ не встановлено."
+        try:
+            result = subprocess.run(
+                ["bluetoothctl", "show"],
+                capture_output=True,
+                text=True,
+                timeout=4,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return "Не вдалося перевірити службу Bluetooth."
+        if result.returncode:
+            return "Служба Bluetooth недоступна."
+        if "Powered: yes" in result.stdout:
+            return "Bluetooth увімкнено. Керування пристроями доступне через Blueman."
+        if "Powered: no" in result.stdout:
+            return "Bluetooth вимкнено. Увімкніть адаптер у Blueman."
+        return "Контролер Bluetooth не знайдено або служба ще запускається."
+
+    def update_wallpaper_status(self):
+        wallpaper = self.settings["WALLPAPER"]
+        if wallpaper:
+            if Path(wallpaper).is_file():
+                self.wallpaper_status.set_text(f"Вибрано: {wallpaper}")
+            else:
+                self.wallpaper_status.set_text(
+                    "Збережений файл заставки не знайдено; під час входу буде вибрана заставка WerkOS."
+                )
+        else:
+            self.wallpaper_status.set_text("Використовується стандартна заставка WerkOS.")
+
+    def choose_wallpaper(self, _button):
+        dialog = Gtk.FileChooserDialog(
+            title="Вибрати заставку",
+            transient_for=self,
+            action=Gtk.FileChooserAction.OPEN,
+        )
+        dialog.add_buttons(
+            Gtk.STOCK_CANCEL,
+            Gtk.ResponseType.CANCEL,
+            Gtk.STOCK_OPEN,
+            Gtk.ResponseType.ACCEPT,
+        )
+        image_filter = Gtk.FileFilter()
+        image_filter.set_name("Зображення")
+        for mime_type in ("image/png", "image/jpeg", "image/svg+xml", "image/webp", "image/bmp"):
+            image_filter.add_mime_type(mime_type)
+        dialog.add_filter(image_filter)
+        if self.settings["WALLPAPER"] and Path(self.settings["WALLPAPER"]).is_file():
+            dialog.set_filename(self.settings["WALLPAPER"])
+        response = dialog.run()
+        filename = dialog.get_filename() if response == Gtk.ResponseType.ACCEPT else None
+        dialog.destroy()
+        if filename:
+            self.set_wallpaper(filename)
+
+    def reset_wallpaper(self, _button):
+        self.set_wallpaper("")
+
+    def ensure_conky_config(self):
+        config_path = CONFIG_HOME / "conky" / "werkos.conf"
+        if config_path.exists():
+            if not config_path.is_file():
+                raise OSError(f"Шлях конфігурації Conky не є файлом: {config_path}")
+            return config_path
+        template = Path("/usr/share/werkos/conky/werkos.conf")
+        if not template.is_file():
+            raise OSError(f"Не знайдено шаблон Conky: {template}")
+        config_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        shutil.copy2(template, config_path)
+        return config_path
+
+    def refresh_conky_controls(self):
+        installed = shutil.which("conky") is not None
+        self.conky_install_button.set_sensitive(not installed and not self.package_install_active)
+        self.conky_install_button.set_label("Conky встановлено" if installed else "Встановити Conky")
+        self.conky_toggle.set_sensitive(installed)
+        if installed:
+            self.conky_status.set_text(
+                "Conky встановлено. Автозапуск: "
+                + ("увімкнено" if self.settings["CONKY_ENABLED"] == "1" else "вимкнено")
+            )
+        elif self.settings["CONKY_ENABLED"] == "1":
+            self.conky_status.set_text("Автозапуск увімкнений, але пакет Conky відсутній.")
+        else:
+            self.conky_status.set_text("Conky ще не встановлено.")
+
+    def install_conky(self, _button):
+        self.install_repository_package(None, "conky")
+
+    def conky_enabled_changed(self, switch, _property):
+        if self.updating:
+            return
+        enabled = switch.get_active()
+        if enabled and not shutil.which("conky"):
+            self.restore_switch(switch, False)
+            self.show_error("Спершу встановіть Conky кнопкою на цій сторінці.")
+            return
+
+        updated = self.settings.copy()
+        updated["CONKY_ENABLED"] = "1" if enabled else "0"
+        try:
+            if enabled:
+                self.ensure_conky_config()
+            save_user_settings(updated)
+        except OSError as error:
+            self.restore_switch(switch, not enabled)
+            self.show_error(str(error))
+            return
+
+        self.settings = updated
+        self.refresh_conky_controls()
+        self.status_label.set_text(
+            "Автозапуск Conky збережено; налаштування діятиме під час наступного входу."
+        )
+
+    def set_wallpaper(self, wallpaper):
+        if wallpaper and (not Path(wallpaper).is_absolute() or "\n" in wallpaper or "\r" in wallpaper):
+            self.show_error("Виберіть зображення зі звичайним абсолютним шляхом.")
+            return
+        if wallpaper and not Path(wallpaper).is_file():
+            self.show_error("Файл заставки не знайдено.")
+            return
+
+        previous = self.settings
+        updated = previous.copy()
+        updated["WALLPAPER"] = wallpaper
+        try:
+            save_user_settings(updated)
+            result = subprocess.run(
+                ["werkos-wallpaper"],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+            if result.returncode:
+                raise RuntimeError(result.stderr.strip() or "Не вдалося застосувати заставку.")
+        except (OSError, subprocess.TimeoutExpired, RuntimeError) as error:
+            try:
+                save_user_settings(previous)
+                self.settings = previous
+                rollback = subprocess.run(
+                    ["werkos-wallpaper"],
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                    check=False,
+                )
+                if rollback.returncode:
+                    error = RuntimeError(
+                        f"{error}; не вдалося відновити заставку: "
+                        f"{rollback.stderr.strip() or rollback.returncode}"
+                    )
+            except (OSError, subprocess.TimeoutExpired) as rollback_error:
+                error = RuntimeError(f"{error}; не вдалося відновити попередні налаштування: {rollback_error}")
+            self.show_error(str(error))
+            return
+
+        self.settings = updated
+        self.update_wallpaper_status()
+        self.status_label.set_text("Заставку застосовано та збережено.")
+
+    def search_package_category(self, _button):
+        category = self.package_category.get_active_id()
+        if category:
+            self.package_search_entry.set_text(category)
+            self.search_packages(None)
+
+    def search_packages(self, _widget):
+        query = self.package_search_entry.get_text().strip()
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _.+-]{0,59}", query):
+            self.package_search_status.set_text("Введіть пошуковий запит до 60 символів.")
+            return
+        executable = shutil.which("xbps-query")
+        if not executable:
+            self.package_search_status.set_text("Команду xbps-query не знайдено.")
+            return
+
+        self.package_search_generation += 1
+        generation = self.package_search_generation
+        self.package_search_status.set_text(f"Шукаю пакети: {query}…")
+        threading.Thread(
+            target=self.search_packages_worker,
+            args=(executable, query, generation),
+            daemon=True,
+        ).start()
+
+    def search_packages_worker(self, executable, query, generation):
+        try:
+            result = subprocess.run(
+                [executable, "-Rs", query],
+                capture_output=True,
+                text=True,
+                timeout=45,
+                check=False,
+            )
+            if result.returncode:
+                error = result.stderr.strip() or f"xbps-query завершився з кодом {result.returncode}."
+                packages = []
+            else:
+                error = ""
+                packages = self.parse_package_search(result.stdout)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            packages = []
+            error = str(error)
+        GLib.idle_add(self.show_package_search_results, query, generation, packages, error)
+
+    @staticmethod
+    def parse_package_search(output):
+        packages = []
+        seen = set()
+        for line in output.splitlines():
+            match = re.match(r"^\s*\[([^\]]+)\]\s+(.+)-([0-9][^\s]*)(?:\s+(.*))?$", line)
+            if not match:
+                continue
+            package, version, description = match.group(2), match.group(3), match.group(4) or ""
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9+._-]*", package) or package in seen:
+                continue
+            seen.add(package)
+            status = match.group(1).lower()
+            packages.append(
+                (package, version, description, "*" in status or "installed" in status)
+            )
+            if len(packages) == 50:
+                break
+        return packages
+
+    def show_package_search_results(self, query, generation, packages, error):
+        if generation != self.package_search_generation:
+            return GLib.SOURCE_REMOVE
+        for row in self.package_results.get_children():
+            self.package_results.remove(row)
+
+        if error:
+            self.package_search_status.set_text(f"Помилка пошуку: {error}")
+            return GLib.SOURCE_REMOVE
+        if not packages:
+            self.package_search_status.set_text(f"За запитом «{query}» пакетів не знайдено.")
+            return GLib.SOURCE_REMOVE
+
+        self.package_search_status.set_text(f"Знайдено пакетів: {len(packages)}.")
+        if len(packages) == 50:
+            self.package_search_status.set_text(
+                "Показано перші 50 результатів; уточніть пошуковий запит."
+            )
+        for package, version, description, installed in packages:
+            row = Gtk.ListBoxRow()
+            row_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+            row_box.set_border_width(8)
+            row.add(row_box)
+            details = Gtk.Label(label=f"{package} · {version}\n{description}")
+            details.set_xalign(0)
+            details.set_line_wrap(True)
+            details.set_hexpand(True)
+            row_box.pack_start(details, True, True, 0)
+            install_button = Gtk.Button(label="Встановлено" if installed else "Встановити")
+            install_button.set_sensitive(not installed and not self.package_install_active)
+            if not installed:
+                install_button.connect("clicked", self.install_repository_package, package)
+            row_box.pack_end(install_button, False, False, 0)
+            self.package_results.add(row)
+        self.package_results.show_all()
+        return GLib.SOURCE_REMOVE
+
+    def install_repository_package(self, _button, package):
+        if self.package_install_active:
+            self.package_search_status.set_text("Встановлення іншого пакета вже триває.")
+            return
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9+._-]*", package):
+            self.show_error("Некоректна назва пакета.")
+            return
+        pkexec = shutil.which("pkexec")
+        xbps_install = shutil.which("xbps-install")
+        if not pkexec or not xbps_install:
+            self.show_error("Не знайдено pkexec або xbps-install.")
+            return
+
+        self.package_install_active = True
+        self.refresh_conky_controls()
+        self.package_search_status.set_text(f"Встановлюю {package}; підтвердьте запит системи…")
+        self.status_label.set_text(f"Встановлюю пакет {package}…")
+        threading.Thread(
+            target=self.install_package_worker,
+            args=(pkexec, xbps_install, package),
+            daemon=True,
+        ).start()
+
+    def install_package_worker(self, pkexec, xbps_install, package):
+        try:
+            result = subprocess.run(
+                [pkexec, xbps_install, "-y", package],
+                capture_output=True,
+                text=True,
+                timeout=1800,
+                check=False,
+            )
+            error = ""
+            if result.returncode:
+                error = (result.stderr or result.stdout).strip()
+                if not error:
+                    error = f"Встановлення завершилося з кодом {result.returncode}."
+        except (OSError, subprocess.TimeoutExpired) as exception:
+            error = str(exception)
+        GLib.idle_add(self.package_install_finished, package, error)
+
+    def package_install_finished(self, package, error):
+        self.package_install_active = False
+        self.refresh_conky_controls()
+        if error:
+            self.package_search_status.set_text(f"Не вдалося встановити {package}.")
+            self.status_label.set_text(f"Не вдалося встановити пакет {package}.")
+            self.show_error(error)
+            return GLib.SOURCE_REMOVE
+
+        if package == "conky":
+            try:
+                self.ensure_conky_config()
+            except OSError as config_error:
+                self.status_label.set_text("Conky встановлено, але конфігурацію не створено.")
+                self.show_error(str(config_error))
+                return GLib.SOURCE_REMOVE
+            self.refresh_conky_controls()
+
+        self.package_search_status.set_text(f"Пакет {package} успішно встановлено.")
+        self.status_label.set_text(f"Пакет {package} успішно встановлено.")
+        self.search_packages(None)
+        return GLib.SOURCE_REMOVE
+
+    def launch_desktop_tool(self, _button, command):
+        executable = shutil.which(command)
+        if not executable:
+            self.show_error(f"Не знайдено програму налаштувань: {command}")
+            return
+        try:
+            subprocess.Popen([executable], start_new_session=True)
+        except OSError as error:
+            self.show_error(str(error))
+
     def update_service_status(self, key, status):
         label = self.service_status_labels.get(key)
         if label:
@@ -1330,6 +2658,8 @@ def main():
         return 1
 
     window = WerkOSControl(settings)
+    if "--quick-settings" in sys.argv[1:]:
+        window.notebook.set_current_page(6)
     window.connect("destroy", Gtk.main_quit)
     window.show_all()
     Gtk.main()

@@ -1,0 +1,57 @@
+#!/bin/bash
+set -euo pipefail
+
+choose() {
+	local prompt="$1"
+	shift
+
+	if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+		printf '%s\n' "$@" | fuzzel --dmenu --prompt="$prompt"
+	elif [ -n "${DISPLAY:-}" ]; then
+		printf '%s\n' "$@" | dmenu -i -l 8 -p "$prompt"
+	else
+		echo "werkos-power: no supported graphical session detected" >&2
+		return 1
+	fi
+}
+
+confirm() {
+	local prompt="$1"
+	local answer
+	if ! answer="$(choose "$prompt" "Скасувати" "Підтвердити")"; then
+		return 1
+	fi
+	[ "$answer" = "Підтвердити" ]
+}
+
+if ! action="$(choose "Живлення > " "Скасувати" "Заблокувати" "Призупинити" "Перезавантажити" "Вимкнути" "Вийти із системи")"; then
+	exit 0
+fi
+
+case "$action" in
+	"Заблокувати")
+		exec werkos-lock
+		;;
+	"Призупинити")
+		loginctl suspend
+		;;
+	"Перезавантажити")
+		if confirm "Підтвердити перезавантаження? "; then
+			loginctl reboot
+		fi
+		;;
+	"Вимкнути")
+		if confirm "Підтвердити вимкнення? "; then
+			loginctl poweroff
+		fi
+		;;
+	"Вийти із системи")
+		if [ -z "${XDG_SESSION_ID:-}" ]; then
+			echo "werkos-power: XDG_SESSION_ID is not available" >&2
+			exit 1
+		fi
+		if confirm "Підтвердити вихід із системи? "; then
+			loginctl terminate-session "$XDG_SESSION_ID"
+		fi
+		;;
+esac

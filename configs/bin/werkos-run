@@ -1,0 +1,70 @@
+#!/usr/bin/python3
+import shlex
+import subprocess
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk
+
+
+dialog = Gtk.Dialog(title="Запуск програми", flags=Gtk.DialogFlags.MODAL)
+dialog.set_border_width(18)
+dialog.add_button("Скасувати", Gtk.ResponseType.CANCEL)
+dialog.add_button("Запустити", Gtk.ResponseType.OK)
+dialog.set_default_response(Gtk.ResponseType.OK)
+
+content = dialog.get_content_area()
+content.set_spacing(10)
+
+label = Gtk.Label(label="Введіть назву програми та, за потреби, аргументи:")
+label.set_xalign(0)
+content.pack_start(label, False, False, 0)
+
+entry = Gtk.Entry()
+entry.set_placeholder_text("Наприклад: firefox")
+entry.set_activates_default(True)
+content.pack_start(entry, False, False, 0)
+
+terminal = Gtk.CheckButton(label="Запустити команду в терміналі")
+content.pack_start(terminal, False, False, 0)
+
+dialog.show_all()
+
+while True:
+    response = dialog.run()
+    if response != Gtk.ResponseType.OK:
+        break
+
+    command = entry.get_text().strip()
+    if not command:
+        continue
+
+    try:
+        arguments = shlex.split(command)
+        if not arguments:
+            continue
+        if terminal.get_active():
+            arguments = ["foot", "-e", "/bin/sh", "-lc", command]
+        subprocess.Popen(
+            arguments,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+    except (OSError, ValueError) as error:
+        message = Gtk.MessageDialog(
+            transient_for=dialog,
+            flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.ERROR,
+            buttons=Gtk.ButtonsType.CLOSE,
+            text="Не вдалося запустити програму",
+        )
+        message.format_secondary_text(str(error))
+        message.run()
+        message.destroy()
+        continue
+    break
+
+dialog.destroy()

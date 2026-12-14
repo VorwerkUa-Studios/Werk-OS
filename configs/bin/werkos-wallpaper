@@ -1,0 +1,93 @@
+#!/bin/sh
+set -eu
+
+settings_file="${XDG_CONFIG_HOME:-${HOME}/.config}/werkos/control.conf"
+wallpaper=""
+if [ -r "$settings_file" ]; then
+	while IFS='=' read -r key value; do
+		if [ "$key" = "WALLPAPER" ]; then
+			case "$value" in
+				/*) wallpaper="$value" ;;
+				"") wallpaper="" ;;
+				*) echo "werkos-wallpaper: WALLPAPER must be an absolute path" >&2; exit 1 ;;
+			esac
+		fi
+	done < "$settings_file"
+fi
+
+if [ -n "$wallpaper" ] && [ ! -f "$wallpaper" ]; then
+	echo "werkos-wallpaper: selected image is unavailable; using the WerkOS default" >&2
+	wallpaper=""
+fi
+
+if [ -z "$wallpaper" ]; then
+	for candidate in \
+		/usr/share/backgrounds/werkos/werkos-minecraft-nebula.svg \
+		/usr/share/backgrounds/werkos/werkos-nebula.svg \
+		/usr/share/backgrounds/werkos/werkos-wallpaper.svg \
+		/usr/share/backgrounds/werkos/werkos-wallpaper.jpg
+	do
+		if [ -f "$candidate" ]; then
+			wallpaper="$candidate"
+			break
+		fi
+	done
+fi
+
+if [ -z "$wallpaper" ] || [ ! -f "$wallpaper" ]; then
+	echo "werkos-wallpaper: wallpaper file not found" >&2
+	exit 1
+fi
+
+if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+	if ! command -v swaybg >/dev/null 2>&1; then
+		echo "werkos-wallpaper: swaybg is not installed" >&2
+		exit 1
+	fi
+	if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -d "$XDG_RUNTIME_DIR" ]; then
+		echo "werkos-wallpaper: XDG_RUNTIME_DIR is unavailable" >&2
+		exit 1
+	fi
+
+	pid_file="${XDG_RUNTIME_DIR}/werkos-wallpaper.pid"
+	if [ -r "$pid_file" ]; then
+		if ! read -r previous_pid < "$pid_file"; then
+			previous_pid=""
+		fi
+		case "$previous_pid" in
+			""|*[!0-9]*) ;;
+			*)
+				if [ -r "/proc/${previous_pid}/comm" ]; then
+					read -r process_name < "/proc/${previous_pid}/comm"
+					if [ "$process_name" = "swaybg" ]; then
+						kill "$previous_pid" 2>/dev/null || true
+					fi
+				fi
+				;;
+		esac
+	fi
+
+	swaybg -i "$wallpaper" -m fill >/dev/null 2>&1 &
+	wallpaper_pid=$!
+	if ! printf '%s\n' "$wallpaper_pid" > "$pid_file"; then
+		kill "$wallpaper_pid" 2>/dev/null || true
+		echo "werkos-wallpaper: cannot store swaybg process id" >&2
+		exit 1
+	fi
+	sleep 1
+	if ! kill -0 "$wallpaper_pid" 2>/dev/null; then
+		wait "$wallpaper_pid" 2>/dev/null || true
+		rm -f "$pid_file"
+		echo "werkos-wallpaper: swaybg failed to apply the image" >&2
+		exit 1
+	fi
+elif [ -n "${DISPLAY:-}" ]; then
+	if ! command -v feh >/dev/null 2>&1; then
+		echo "werkos-wallpaper: feh is not installed" >&2
+		exit 1
+	fi
+	exec feh --bg-fill "$wallpaper"
+else
+	echo "werkos-wallpaper: no supported graphical session detected" >&2
+	exit 1
+fi

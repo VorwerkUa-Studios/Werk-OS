@@ -1,0 +1,38 @@
+#!/bin/sh
+set -eu
+
+settings_file="${XDG_CONFIG_HOME:-${HOME}/.config}/werkos/control.conf"
+conky_enabled=0
+if [ -r "$settings_file" ]; then
+	while IFS='=' read -r key value; do
+		if [ "$key" = "CONKY_ENABLED" ]; then
+			case "$value" in
+				0|1) conky_enabled="$value" ;;
+				*) echo "werkos-conky: invalid CONKY_ENABLED value" >&2; exit 1 ;;
+			esac
+		fi
+	done < "$settings_file"
+fi
+
+if [ "$conky_enabled" != "1" ]; then
+	exit 0
+fi
+if ! command -v conky >/dev/null 2>&1; then
+	echo "werkos-conky: Conky is enabled but not installed" >&2
+	exit 1
+fi
+
+config_home="${XDG_CONFIG_HOME:-${HOME}/.config}"
+config_file="${config_home}/conky/werkos.conf"
+if [ ! -r "$config_file" ]; then
+	template=/usr/share/werkos/conky/werkos.conf
+	if [ ! -r "$template" ]; then
+		echo "werkos-conky: default configuration is missing" >&2
+		exit 1
+	fi
+	mkdir -p "${config_home}/conky"
+	cp "$template" "$config_file"
+	chmod 600 "$config_file"
+fi
+
+exec conky --config="$config_file"

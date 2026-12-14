@@ -4,12 +4,12 @@
   "height": 42,
   "spacing": 4,
   "modules-left": ["custom/start", "custom/pin-term", "custom/pin-files", "wlr/taskbar"],
-  "modules-right": ["tray", "pulseaudio", "network", "battery", "clock"],
+  "modules-right": ["tray", "bluetooth", "pulseaudio", "network", "battery", "clock"],
 
   "custom/start": {
     "format": " ",
     "tooltip": true,
-    "tooltip-format": "WerkOS Пуск (Super + D)",
+    "tooltip-format": "WerkOS Пуск (Super + Space)",
     "on-click": "pkill fuzzel || fuzzel",
     "on-click-right": "werkos-panel-manager"
   },
@@ -36,6 +36,14 @@
   "tray": {
     "icon-size": 16,
     "spacing": 8
+  },
+  "bluetooth": {
+    "format": "",
+    "format-disabled": "BT",
+    "format-connected": "",
+    "format-connected-battery": "",
+    "tooltip": true,
+    "on-click": "blueman-manager"
   },
   "pulseaudio": {
     "format": "{icon}",

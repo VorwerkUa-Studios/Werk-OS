@@ -1,0 +1,32 @@
+#!/bin/sh
+set -eu
+
+settings_file="${XDG_CONFIG_HOME:-${HOME}/.config}/werkos/control.conf"
+lock_timeout=900
+if [ -r "$settings_file" ]; then
+	while IFS='=' read -r key value; do
+		if [ "$key" = "SCREEN_LOCK_TIMEOUT" ]; then
+			case "$value" in
+				0|300|600|900|1800) lock_timeout="$value" ;;
+				*) echo "werkos-idle: invalid SCREEN_LOCK_TIMEOUT value" >&2; exit 1 ;;
+			esac
+		fi
+	done < "$settings_file"
+fi
+
+if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+	set -- -w
+	if [ "$lock_timeout" -gt 0 ]; then
+		set -- "$@" timeout "$lock_timeout" werkos-lock
+	fi
+	set -- "$@" before-sleep werkos-lock
+	exec swayidle "$@"
+elif [ -n "${DISPLAY:-}" ]; then
+	if [ "$lock_timeout" -eq 0 ]; then
+		exit 0
+	fi
+	exec xautolock -time "$((lock_timeout / 60))" -locker werkos-lock
+else
+	echo "werkos-idle: no supported graphical session detected" >&2
+	exit 1
+fi
