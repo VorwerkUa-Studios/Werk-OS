@@ -30,7 +30,7 @@ trap 'rm -rf "${TMP_DIR}"' EXIT
 echo "==> Retrieving the pinned kernel.org stable-release signing key..."
 KEY_PATH="${TMP_DIR}/gregkh-signing-key.asc"
 if ! curl -fsSL --retry 3 \
-	"https://keys.openpgp.org/vks/v1/by-fingerprint/${GREG_KH_FINGERPRINT}" \
+	"https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x${GREG_KH_FINGERPRINT}" \
 	-o "${KEY_PATH}"; then
 	echo "ERROR: Could not retrieve Greg Kroah-Hartman's kernel.org signing key." >&2
 	exit 1

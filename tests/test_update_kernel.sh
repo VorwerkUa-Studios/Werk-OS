@@ -37,7 +37,7 @@ while [ "$#" -gt 0 ]; do
 done
 
 case "${url}" in
-	https://keys.openpgp.org/vks/v1/by-fingerprint/*)
+	https://keyserver.ubuntu.com/pks/lookup*)
 		printf '%s' 'test-signing-key' > "${output}"
 		;;
 	https://cdn.kernel.org/*/linux-*.tar.xz)

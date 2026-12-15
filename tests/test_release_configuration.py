@@ -347,7 +347,7 @@ class ReleaseConfigurationTests(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn("647F28654894E3BD457199BE38DBBDC86092693E", updater)
-        self.assertIn("https://keys.openpgp.org/vks/v1/by-fingerprint/", updater)
+        self.assertIn("https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x", updater)
         self.assertIn("--import", updater)
         self.assertIn("--status-fd 1", updater)
         self.assertIn("Kernel release signature verification failed", updater)
