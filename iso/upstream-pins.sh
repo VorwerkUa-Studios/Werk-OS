@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 
+# shellcheck disable=SC2034
 readonly VOID_PACKAGES_COMMIT="c3aaa84c4a60a8c9600691b9781b216f2a0941f5"
+# shellcheck disable=SC2034
 readonly VOID_MKLIVE_COMMIT="92e580a90a5e806649f95b772650f03a598c9f35"
 
 checkout_pinned_repository() {

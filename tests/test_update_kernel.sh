@@ -37,6 +37,9 @@ while [ "$#" -gt 0 ]; do
 done
 
 case "${url}" in
+	https://keys.openpgp.org/vks/v1/by-fingerprint/*)
+		printf '%s' 'test-signing-key' > "${output}"
+		;;
 	https://cdn.kernel.org/*/linux-*.tar.xz)
 		printf '%s' 'verified-kernel-data' > "${output}"
 		;;
@@ -54,7 +57,7 @@ cat > "${FAKE_BIN}/gpg" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ "$*" == *"--locate-keys"* ]]; then
+if [[ "$*" == *"--import"* ]]; then
 	[ "${MOCK_MISSING_KEY:-0}" = "0" ]
 elif [[ "$*" == *"--list-keys"* ]]; then
 	if [ "${MOCK_MISSING_KEY:-0}" = "0" ]; then

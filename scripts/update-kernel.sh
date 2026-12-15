@@ -27,15 +27,22 @@ TMP_DIR="$(mktemp -d)"
 GNUPGHOME="$(mktemp -d "${TMP_DIR}/gnupg.XXXXXX")"
 trap 'rm -rf "${TMP_DIR}"' EXIT
 
-echo "==> Locating the pinned kernel.org stable-release signing key..."
-if ! gpg --batch --homedir "${GNUPGHOME}" --locate-keys gregkh@kernel.org >/dev/null; then
+echo "==> Retrieving the pinned kernel.org stable-release signing key..."
+KEY_PATH="${TMP_DIR}/gregkh-signing-key.asc"
+if ! curl -fsSL --retry 3 \
+	"https://keys.openpgp.org/vks/v1/by-fingerprint/${GREG_KH_FINGERPRINT}" \
+	-o "${KEY_PATH}"; then
+	echo "ERROR: Could not retrieve Greg Kroah-Hartman's kernel.org signing key." >&2
+	exit 1
+fi
+if ! gpg --batch --homedir "${GNUPGHOME}" --import "${KEY_PATH}" >/dev/null; then
 	echo "ERROR: Could not retrieve Greg Kroah-Hartman's kernel.org signing key." >&2
 	exit 1
 fi
 
 IMPORTED_FINGERPRINT="$(
 	gpg --batch --homedir "${GNUPGHOME}" --with-colons --fingerprint \
-		--list-keys gregkh@kernel.org |
+		--list-keys "${GREG_KH_FINGERPRINT}" |
 		awk -F: '$1 == "fpr" { print toupper($10); exit }'
 )"
 if [ "${IMPORTED_FINGERPRINT}" != "${GREG_KH_FINGERPRINT}" ]; then

@@ -347,7 +347,8 @@ class ReleaseConfigurationTests(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn("647F28654894E3BD457199BE38DBBDC86092693E", updater)
-        self.assertIn("--locate-keys gregkh@kernel.org", updater)
+        self.assertIn("https://keys.openpgp.org/vks/v1/by-fingerprint/", updater)
+        self.assertIn("--import", updater)
         self.assertIn("--status-fd 1", updater)
         self.assertIn("Kernel release signature verification failed", updater)
         self.assertIn("gnupg", workflow)
