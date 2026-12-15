@@ -40,7 +40,7 @@ jobs:
           usermod -aG wheel,xbuilder builder
 
       - name: Checkout WerkOS
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Update kernel metadata (if building kernel)
         if: ${{ github.event.inputs.build_kernel == 'true' }}

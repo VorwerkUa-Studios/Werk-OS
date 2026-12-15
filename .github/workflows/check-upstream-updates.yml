@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout WerkOS
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Compare tracked packages to stable upstream releases
         id: versions
