@@ -73,8 +73,9 @@ old = 'install_packages\n'
 new = """install_packages
 
 if [ "$LINUX_VERSION" = linux-werkos ]; then
-    kernel_modules_dir="$(find "$ROOTFS/usr/lib/modules" -mindepth 1 -maxdepth 1 -type d -name '*-werkos' -print -quit)"
-    [ -n "$kernel_modules_dir" ] || die "Failed to find installed linux-werkos modules"
+    kernel_modules_order="$(find "$ROOTFS/usr/lib/modules" -mindepth 2 -maxdepth 2 -type f -name modules.order -print -quit)"
+    [ -n "$kernel_modules_order" ] || die "Failed to find installed linux-werkos modules"
+    kernel_modules_dir="${kernel_modules_order%/modules.order}"
     KERNELVERSION="${kernel_modules_dir##*/}"
 
     kernel_file="$(find "$ROOTFS"/boot -maxdepth 1 -type f -name 'vmlinuz-*-werkos' -print -quit)"

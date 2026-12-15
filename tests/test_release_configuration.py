@@ -285,6 +285,8 @@ class ReleaseConfigurationTests(unittest.TestCase):
 
     def test_live_iso_matches_kernel_image_to_modules_and_generates_depmod_metadata(self):
         build_script = (ROOT / "iso" / "build-iso.sh").read_text(encoding="utf-8")
+        self.assertIn('kernel_modules_order="$(find "$ROOTFS/usr/lib/modules"', build_script)
+        self.assertIn('kernel_modules_dir="${kernel_modules_order%/modules.order}"', build_script)
         self.assertIn('KERNELVERSION="${kernel_modules_dir##*/}"', build_script)
         self.assertIn('"$ROOTFS/boot/vmlinuz-${KERNELVERSION}"', build_script)
         self.assertIn('depmod -b "$ROOTFS" "$KERNELVERSION"', build_script)
