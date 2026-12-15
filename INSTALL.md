@@ -220,11 +220,15 @@ This adds the multimedia stack but does not install NVIDIA Broadcast, OpenRGB pr
 
 ## 8. Updating and rollback
 
+WerkOS checks configured Void repositories every six hours while a desktop session is running. It only displays a notification; updates are not installed automatically. Use the Control Center update button or the command below to install them after administrator authentication.
+
 Create or update with:
 
 ```sh
 sudo werkos-update
 ```
+
+The update command creates a Btrfs snapshot and `/boot` backup first. Until a signed remote WerkOS XBPS repository is available, this updates Void packages; new WerkOS package versions are delivered through ISO builds. A daily GitHub workflow tracks stable releases for `linux-werkos` and `scx-scheds` and opens an issue for review.
 
 Snapshots are available in:
 

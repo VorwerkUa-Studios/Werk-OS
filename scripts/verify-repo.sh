@@ -19,6 +19,8 @@ for script in \
 	"${ROOT_DIR}/iso/build-overlay.sh" \
 	"${ROOT_DIR}/iso/build-iso.sh" \
 	"${ROOT_DIR}/scripts/update-kernel.sh" \
+	"${ROOT_DIR}/scripts/check-upstream-updates.sh" \
+	"${ROOT_DIR}/tests/test_update_notify.sh" \
 	"${ROOT_DIR}/configs/bin/werkos-multimedia-setup" \
 	"${ROOT_DIR}/scripts/verify-repo.sh"; do
 	bash -n "${script}"
@@ -30,6 +32,7 @@ for shscript in \
 	"${ROOT_DIR}/configs/sbctl/99-werkos-sbctl" \
 	"${ROOT_DIR}/configs/bin/werkos-snapshot" \
 	"${ROOT_DIR}/configs/bin/werkos-update" \
+	"${ROOT_DIR}/configs/bin/werkos-update-notify" \
 	"${ROOT_DIR}/configs/bin/werkos-game" \
 	"${ROOT_DIR}/configs/bin/werkos-secureboot" \
 	"${ROOT_DIR}/configs/bin/werkos-control-session" \
@@ -37,6 +40,7 @@ for shscript in \
 	"${ROOT_DIR}/configs/desktop/openbox/autostart"; do
 	sh -n "${shscript}"
 done
+bash "${ROOT_DIR}/tests/test_update_notify.sh"
 
 echo "==> Checking WerkOS Python utilities..."
 python3 -c 'import ast,sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' \
@@ -67,12 +71,15 @@ if command -v shellcheck >/dev/null 2>&1; then
 		"${ROOT_DIR}/iso/build-overlay.sh" \
 		"${ROOT_DIR}/iso/build-iso.sh" \
 		"${ROOT_DIR}/scripts/update-kernel.sh" \
+		"${ROOT_DIR}/scripts/check-upstream-updates.sh" \
+		"${ROOT_DIR}/tests/test_update_notify.sh" \
 		"${ROOT_DIR}/scripts/verify-repo.sh" \
 		"${ROOT_DIR}/configs/runit/werkos-zram/run" \
 		"${ROOT_DIR}/configs/runit/werkos-scx/run" \
 		"${ROOT_DIR}/configs/sbctl/99-werkos-sbctl" \
 		"${ROOT_DIR}/configs/bin/werkos-snapshot" \
 		"${ROOT_DIR}/configs/bin/werkos-update" \
+		"${ROOT_DIR}/configs/bin/werkos-update-notify" \
 		"${ROOT_DIR}/configs/bin/werkos-game" \
 		"${ROOT_DIR}/configs/bin/werkos-secureboot" \
 		"${ROOT_DIR}/configs/bin/werkos-multimedia-setup" \

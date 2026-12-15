@@ -1,0 +1,64 @@
+#!/bin/sh
+set -eu
+
+CHECK_INTERVAL=21600
+STATE_DIR="${XDG_CACHE_HOME:-${HOME:?}/.cache}/werkos"
+STATE_FILE="${STATE_DIR}/available-updates"
+umask 077
+
+check_updates() {
+	if ! output="$(xbps-install -M -n -u 2>&1)"; then
+		detail="$(printf '%s\n' "${output}" | tail -n 1)"
+		[ -n "${detail}" ] || detail="Перевірте мережу та налаштування репозиторіїв."
+		notify-send --app-name=WerkOS "Не вдалося перевірити оновлення" "${detail}"
+		return 1
+	fi
+
+	updates="$(printf '%s\n' "${output}" | awk '$2 == "update" { print $1 }')"
+	if [ -z "${updates}" ]; then
+		rm -f "${STATE_FILE}"
+		return 0
+	fi
+
+	mkdir -p "${STATE_DIR}"
+	previous=""
+	if [ -r "${STATE_FILE}" ]; then
+		previous="$(cat "${STATE_FILE}")"
+	fi
+	if [ "${updates}" = "${previous}" ]; then
+		return 0
+	fi
+
+	count="$(printf '%s\n' "${updates}" | awk 'NF { count++ } END { print count + 0 }')"
+	details="$(printf '%s\n' "${updates}" | awk 'NR <= 5 { print } END { if (NR > 5) print "…" }')"
+	notify-send --app-name=WerkOS --urgency=normal \
+		"Доступні оновлення: ${count}" \
+		"${details}
+Відкрийте Центр керування, щоб переглянути та встановити їх."
+
+	temporary_file="${STATE_FILE}.tmp.$$"
+	printf '%s\n' "${updates}" > "${temporary_file}"
+	mv "${temporary_file}" "${STATE_FILE}"
+}
+
+case "${1:-}" in
+	--once)
+		[ "$#" -eq 1 ] || {
+			echo "Usage: werkos-update-notify [--once]" >&2
+			exit 2
+		}
+		check_updates
+		;;
+	"")
+		while :; do
+			if ! check_updates; then
+				echo "werkos-update-notify: update check failed" >&2
+			fi
+			sleep "${CHECK_INTERVAL}"
+		done
+		;;
+	*)
+		echo "Usage: werkos-update-notify [--once]" >&2
+		exit 2
+		;;
+esac

@@ -1,0 +1,42 @@
+name: Check upstream package releases
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 7 * * *"
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout WerkOS
+        uses: actions/checkout@v4
+
+      - name: Compare tracked packages to stable upstream releases
+        id: versions
+        run: bash ./scripts/check-upstream-updates.sh
+
+      - name: Create or refresh update review issue
+        if: steps.versions.outputs.updates != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPDATE_LIST: ${{ steps.versions.outputs.updates }}
+        run: |
+          title="Stable upstream package updates to review"
+          body="$(printf '%s\n\n%s' \
+            'Automated daily check found newer stable releases. Review security notes and compatibility before updating templates.' \
+            "${UPDATE_LIST}")"
+          issue="$(gh issue list --state open --search "${title} in:title" \
+            --json number --jq '.[0].number // empty')"
+          if [ -n "${issue}" ]; then
+            current_body="$(gh issue view "${issue}" --json body --jq '.body')"
+            if [ "${current_body}" != "${body}" ]; then
+              gh issue edit "${issue}" --body "${body}"
+            fi
+          else
+            gh issue create --title "${title}" --body "${body}"
+          fi

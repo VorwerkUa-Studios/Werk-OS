@@ -19,3 +19,4 @@ if ! command -v powerprofilesctl >/dev/null 2>&1; then
 fi
 
 powerprofilesctl set "${POWER_PROFILE}"
+werkos-update-notify >/dev/null 2>&1 &

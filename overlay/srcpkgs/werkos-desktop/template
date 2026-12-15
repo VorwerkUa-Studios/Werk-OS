@@ -1,7 +1,7 @@
 # Template file for 'werkos-desktop'
 pkgname=werkos-desktop
 version=0.1.0
-revision=5
+revision=6
 metapackage=yes
 short_desc="WerkOS universal lightweight desktop (Labwc Wayland + Openbox X11 fallback)"
 maintainer="VorwerkUa-Studios <vorwerkua@ukr.net>"
@@ -40,6 +40,7 @@ depends="
  picom
  tint2
  dunst
+ libnotify
  dmenu
  feh
  pcmanfm-qt

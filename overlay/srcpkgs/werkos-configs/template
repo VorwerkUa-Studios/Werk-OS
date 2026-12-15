@@ -1,7 +1,7 @@
 # Template file for 'werkos-configs'
 pkgname=werkos-configs
 version=0.2.0
-revision=10
+revision=11
 make_dirs="/var/cache/dnscrypt-proxy 0755 root root"
 short_desc="WerkOS system tuning, security policies, ZRAM/scx runit services, and Windows-style amber theme"
 maintainer="VorwerkUa-Studios <vorwerkua@ukr.net>"
@@ -58,6 +58,7 @@ do_install() {
 	vinstall "${FILESDIR}/bin/werkos-clipboard" 755 usr/bin
 	vinstall "${FILESDIR}/bin/werkos-snapshot" 755 usr/bin
 	vinstall "${FILESDIR}/bin/werkos-update" 755 usr/bin
+	vinstall "${FILESDIR}/bin/werkos-update-notify" 755 usr/bin
 	vinstall "${FILESDIR}/bin/werkos-game" 755 usr/bin
 	vinstall "${FILESDIR}/bin/werkos-secureboot" 755 usr/bin
 	vinstall "${FILESDIR}/bin/werkos-multimedia-setup" 755 usr/bin

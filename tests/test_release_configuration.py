@@ -271,8 +271,8 @@ class ReleaseConfigurationTests(unittest.TestCase):
             'vinstall "${FILESDIR}/xorg.conf.d/00-werkos-keyboard.conf" 644 usr/share/X11/xorg.conf.d',
             configs,
         )
-        self.assertIn("revision=5", base)
-        self.assertIn("revision=10", configs)
+        self.assertIn("revision=6", base)
+        self.assertIn("revision=11", configs)
 
     def test_kernel_headers_build_symlink_directory_exists(self):
         template = (ROOT / "overlay" / "srcpkgs" / "linux-werkos" / "template").read_text(
@@ -291,6 +291,43 @@ class ReleaseConfigurationTests(unittest.TestCase):
         self.assertIn('"$ROOTFS/boot/vmlinuz-${KERNELVERSION}"', build_script)
         self.assertIn('depmod -b "$ROOTFS" "$KERNELVERSION"', build_script)
         self.assertIn('"$kernel_modules_dir/modules.dep"', build_script)
+
+    def test_desktop_notifies_about_xbps_updates_without_installing_them(self):
+        notifier = (ROOT / "configs" / "bin" / "werkos-update-notify").read_text(
+            encoding="utf-8"
+        )
+        configs = (ROOT / "overlay" / "srcpkgs" / "werkos-configs" / "template").read_text(
+            encoding="utf-8"
+        )
+        desktop = (ROOT / "overlay" / "srcpkgs" / "werkos-desktop" / "template").read_text(
+            encoding="utf-8"
+        )
+        for autostart in ("labwc", "openbox"):
+            contents = (
+                ROOT / "configs" / "desktop" / autostart / "autostart"
+            ).read_text(encoding="utf-8")
+            self.assertIn("werkos-control-session", contents)
+        session = (ROOT / "configs" / "bin" / "werkos-control-session").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("werkos-update-notify >/dev/null 2>&1 &", session)
+        self.assertIn("xbps-install -M -n -u", notifier)
+        self.assertIn('notify-send --app-name=WerkOS', notifier)
+        self.assertIn("CHECK_INTERVAL=21600", notifier)
+        self.assertIn('vinstall "${FILESDIR}/bin/werkos-update-notify" 755 usr/bin', configs)
+        self.assertIn("libnotify", desktop)
+
+    def test_upstream_update_monitor_tracks_stable_kernel_and_scx_releases(self):
+        checker = (ROOT / "scripts" / "check-upstream-updates.sh").read_text(
+            encoding="utf-8"
+        )
+        workflow = (ROOT / ".github" / "workflows" / "check-upstream-updates.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('select(.moniker == "stable")', checker)
+        self.assertIn("sched-ext/scx/releases/latest", checker)
+        self.assertIn("issues: write", workflow)
+        self.assertIn('cron: "17 7 * * *"', workflow)
 
     def test_control_center_has_hardware_monitor_and_lighting(self):
         control = (ROOT / "configs" / "bin" / "werkos-control").read_text(encoding="utf-8")
