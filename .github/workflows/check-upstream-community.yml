@@ -1,0 +1,41 @@
+name: Review upstream community and security signals
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 8 * * 1"
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout WerkOS
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Collect upstream signals for human review
+        id: signals
+        run: |
+          python3 scripts/check-upstream-community.py \
+            "${RUNNER_TEMP}/upstream-community-review.md"
+
+      - name: Create or refresh this week's review issue
+        if: steps.signals.outputs.has_signals == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPORT_FILE: ${{ runner.temp }}/upstream-community-review.md
+        run: |
+          week="$(date -u +%G-W%V)"
+          title="Upstream community/security review ${week}"
+          issue="$(gh issue list --state open --search "${title} in:title" \
+            --json number --jq '.[0].number // empty')"
+          if [ -n "${issue}" ]; then
+            gh issue edit "${issue}" --body-file "${REPORT_FILE}"
+          else
+            gh issue create --title "${title}" --body-file "${REPORT_FILE}"
+          fi

@@ -1,3 +1,4 @@
+import json
 import unittest
 from pathlib import Path
 
@@ -62,16 +63,25 @@ class ReleaseConfigurationTests(unittest.TestCase):
         self.assertIn("Встановлення WerkOS", ukrainian_guide)
         self.assertIn("Увімкнення Secure Boot", ukrainian_guide)
 
-    def test_build_workflow_caches_linux_kernel_package(self):
+    def test_build_workflow_uses_immutable_build_inputs(self):
         workflow = (ROOT / ".github" / "workflows" / "build-packages-and-iso.yml").read_text(
             encoding="utf-8"
         )
-        self.assertIn("actions/cache/restore@v4", workflow)
-        self.assertIn("actions/cache/save@v4", workflow)
-        self.assertIn("Compute kernel cache key", workflow)
-        self.assertIn("Reuse cached kernel package", workflow)
-        self.assertIn("Preserve newly built kernel package", workflow)
-        self.assertIn("force_kernel_rebuild", workflow)
+        pins = (ROOT / "iso" / "upstream-pins.sh").read_text(encoding="utf-8")
+        overlay = (ROOT / "iso" / "build-overlay.sh").read_text(encoding="utf-8")
+        build_iso = (ROOT / "iso" / "build-iso.sh").read_text(encoding="utf-8")
+        self.assertIn("void-glibc-full@sha256:", workflow)
+        self.assertNotIn("xbps-install -Syu", workflow)
+        self.assertIn("actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", workflow)
+        self.assertIn("actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02", workflow)
+        self.assertIn("name: werkos-iso", workflow)
+        self.assertIn("name: werkos-packages", workflow)
+        self.assertNotIn("actions/cache", workflow)
+        self.assertNotIn("kernel-artifact", workflow)
+        self.assertIn("VOID_PACKAGES_COMMIT=", pins)
+        self.assertIn("VOID_MKLIVE_COMMIT=", pins)
+        self.assertIn("checkout_pinned_repository", overlay)
+        self.assertIn("checkout_pinned_repository", build_iso)
 
     def test_custom_kernel_is_selected_and_live_squashfs_is_direct(self):
         build_iso = (ROOT / "iso" / "build-iso.sh").read_text(encoding="utf-8")
@@ -326,8 +336,75 @@ class ReleaseConfigurationTests(unittest.TestCase):
         )
         self.assertIn('select(.moniker == "stable")', checker)
         self.assertIn("sched-ext/scx/releases/latest", checker)
+        self.assertIn("void-linux/void-packages/commits/master", checker)
+        self.assertIn("void-linux/void-mklive/commits/master", checker)
         self.assertIn("issues: write", workflow)
         self.assertIn('cron: "17 7 * * *"', workflow)
+
+    def test_kernel_metadata_update_requires_the_pinned_release_signature(self):
+        updater = (ROOT / "scripts" / "update-kernel.sh").read_text(encoding="utf-8")
+        workflow = (ROOT / ".github" / "workflows" / "build-packages-and-iso.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("647F28654894E3BD457199BE38DBBDC86092693E", updater)
+        self.assertIn("--locate-keys gregkh@kernel.org", updater)
+        self.assertIn("--status-fd 1", updater)
+        self.assertIn("Kernel release signature verification failed", updater)
+        self.assertIn("gnupg", workflow)
+        self.assertNotIn("NO_PUBKEY", updater)
+
+    def test_weekly_upstream_community_review_uses_read_only_feeds(self):
+        checker = (ROOT / "scripts" / "check-upstream-community.py").read_text(
+            encoding="utf-8"
+        )
+        workflow = (ROOT / ".github" / "workflows" / "check-upstream-community.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("linux-cve-announce/new.atom", checker)
+        self.assertIn("sched-ext/scx/discussions.atom", checker)
+        self.assertIn("https://voidlinux.org/atom.xml", checker)
+        self.assertIn('cron: "23 8 * * 1"', workflow)
+        self.assertIn("issues: write", workflow)
+        self.assertIn("persist-credentials: false", workflow)
+
+    def test_github_actions_are_pinned_to_commit_shas(self):
+        workflows = list((ROOT / ".github" / "workflows").glob("*.yml"))
+        for workflow_path in workflows:
+            for line in workflow_path.read_text(encoding="utf-8").splitlines():
+                if "uses:" in line:
+                    self.assertRegex(
+                        line,
+                        r"uses:\s+[\w.-]+(?:/[\w.-]+)+@[0-9a-f]{40}\b",
+                        msg=f"Unpinned action in {workflow_path.name}: {line}",
+                    )
+
+    def test_werkos_software_catalog_is_packaged_with_desktop(self):
+        catalog = json.loads(
+            (ROOT / "configs" / "software" / "apps.json").read_text(encoding="utf-8")
+        )
+        desktop = (ROOT / "overlay" / "srcpkgs" / "werkos-desktop" / "template").read_text(
+            encoding="utf-8"
+        )
+        package = (ROOT / "overlay" / "srcpkgs" / "werkos-software" / "template").read_text(
+            encoding="utf-8"
+        )
+        build = (ROOT / "iso" / "build-overlay.sh").read_text(encoding="utf-8")
+        entry = (
+            ROOT / "configs" / "desktop" / "applications" / "werkos-software.desktop"
+        ).read_text(encoding="utf-8")
+        self.assertIn("werkos-software>=0.1.0_1", desktop)
+        self.assertIn("flatpak", package)
+        self.assertIn("configs/software/apps.json", build)
+        self.assertLess(build.index('"werkos-software"'), build.index('"werkos-desktop"'))
+        self.assertIn("Exec=werkos-software", entry)
+        self.assertTrue(
+            {
+                "org.mozilla.firefox",
+                "com.valvesoftware.Steam",
+                "com.discordapp.Discord",
+                "org.telegram.desktop",
+            }.issubset({app["id"] for app in catalog["apps"]})
+        )
 
     def test_control_center_has_hardware_monitor_and_lighting(self):
         control = (ROOT / "configs" / "bin" / "werkos-control").read_text(encoding="utf-8")

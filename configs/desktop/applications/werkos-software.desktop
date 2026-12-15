@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=WerkOS Software
+Name[uk]=Програми WerkOS
+Comment=Install desktop applications
+Comment[uk]=Встановлення програм для робочого столу
+Exec=werkos-software
+Icon=system-software-install
+Terminal=false
+Categories=System;PackageManager;
+StartupNotify=true

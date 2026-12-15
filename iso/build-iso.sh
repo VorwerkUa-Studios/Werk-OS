@@ -12,6 +12,7 @@ WORK_DIR="${ROOT_DIR}/build"
 MKLIVE_DIR="${WORK_DIR}/void-mklive"
 LOCAL_REPO="${WORK_DIR}/void-packages/hostdir/binpkgs"
 OUT_DIR="${ROOT_DIR}/out"
+source "${ROOT_DIR}/iso/upstream-pins.sh"
 
 # shellcheck source=iso/profiles/werkos-universal.conf
 source "${ROOT_DIR}/iso/profiles/werkos-universal.conf"
@@ -31,10 +32,14 @@ fi
 
 mkdir -p "${WORK_DIR}" "${OUT_DIR}"
 
-if [ ! -d "${MKLIVE_DIR}/.git" ]; then
-	echo "==> Cloning void-linux/void-mklive..."
-	git clone --depth=1 https://github.com/void-linux/void-mklive.git "${MKLIVE_DIR}"
-fi
+echo "==> Checking out pinned void-linux/void-mklive ${VOID_MKLIVE_COMMIT}..."
+checkout_pinned_repository \
+	https://github.com/void-linux/void-mklive.git \
+	"${MKLIVE_DIR}" \
+	"${VOID_MKLIVE_COMMIT}"
+# build-iso.sh patches this file; restore the pinned upstream version first so
+# repeated builds always apply the patch to the same source.
+git -C "${MKLIVE_DIR}" show "${VOID_MKLIVE_COMMIT}:mklive.sh" > "${MKLIVE_DIR}/mklive.sh"
 
 # void-mklive supports upstream kernel package names in -v, but WerkOS uses
 # linux-werkos. Patch the cloned builder to select and boot that package.

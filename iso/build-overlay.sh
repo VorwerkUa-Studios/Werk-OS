@@ -11,13 +11,15 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK_DIR="${ROOT_DIR}/build"
 VOID_PKGS_DIR="${WORK_DIR}/void-packages"
 ARCH="${WERKOS_ARCH:-x86_64}"
+source "${ROOT_DIR}/iso/upstream-pins.sh"
 
 mkdir -p "${WORK_DIR}"
 
-if [ ! -d "${VOID_PKGS_DIR}/.git" ]; then
-	echo "==> Cloning void-linux/void-packages..."
-	git clone --depth=1 https://github.com/void-linux/void-packages.git "${VOID_PKGS_DIR}"
-fi
+echo "==> Checking out pinned void-linux/void-packages ${VOID_PACKAGES_COMMIT}..."
+checkout_pinned_repository \
+	https://github.com/void-linux/void-packages.git \
+	"${VOID_PKGS_DIR}" \
+	"${VOID_PACKAGES_COMMIT}"
 
 touch "${VOID_PKGS_DIR}/etc/conf"
 if grep -q '^XBPS_ALLOW_RESTRICTED=' "${VOID_PKGS_DIR}/etc/conf"; then
@@ -59,6 +61,14 @@ cp -a "${ROOT_DIR}/configs/bin/werkos-panel-manager" "${CONTROL_FILES}/"
 cp -a "${ROOT_DIR}/configs/desktop/applications/werkos-control.desktop" "${CONTROL_FILES}/"
 cp -a "${ROOT_DIR}/configs/desktop/applications/werkos-installer.desktop" "${CONTROL_FILES}/"
 
+SOFTWARE_FILES="${VOID_PKGS_DIR}/srcpkgs/werkos-software/files"
+mkdir -p "${SOFTWARE_FILES}"
+cp -a "${ROOT_DIR}/configs/bin/werkos-software" "${SOFTWARE_FILES}/"
+cp -a "${ROOT_DIR}/configs/bin/werkos_software.py" "${SOFTWARE_FILES}/"
+cp -a "${ROOT_DIR}/configs/bin/werkos_software_ui.py" "${SOFTWARE_FILES}/"
+cp -a "${ROOT_DIR}/configs/software/apps.json" "${SOFTWARE_FILES}/"
+cp -a "${ROOT_DIR}/configs/desktop/applications/werkos-software.desktop" "${SOFTWARE_FILES}/"
+
 # Inherit Void's latest x86_64-dotconfig so all GPU, Wi-Fi, and storage drivers are enabled
 VOID_DOTCFG="$(find "${VOID_PKGS_DIR}/srcpkgs" -maxdepth 3 -path '*/linux*/files/x86_64-dotconfig' | sort -V | tail -n1 || true)"
 if [ -n "${VOID_DOTCFG}" ] && [ -f "${VOID_DOTCFG}" ]; then
@@ -71,6 +81,7 @@ PACKAGES=(
 	"werkos-base"
 	"werkos-security"
 	"werkos-control"
+	"werkos-software"
 	"werkos-desktop"
 	"scx-scheds"
 	"werkos-gaming"

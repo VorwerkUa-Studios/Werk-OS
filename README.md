@@ -8,7 +8,7 @@
 
 [![Validate WerkOS Repo](https://github.com/VorwerkUa-Studios/WerkOS/actions/workflows/ci-validate.yml/badge.svg)](https://github.com/VorwerkUa-Studios/WerkOS/actions/workflows/ci-validate.yml)
 ![Void Linux Base](https://img.shields.io/badge/Base-Void%20Linux%20(glibc%20%2B%20runit)-478061?style=flat)
-![Kernel](https://img.shields.io/badge/Kernel-Linux%207.3.8%20Upstream-f5b027?style=flat)
+![Kernel](https://img.shields.io/badge/Kernel-Linux%207.3.9%20Upstream-f5b027?style=flat)
 ![License](https://img.shields.io/badge/License-MIT-blue?style=flat)
 
 </div>
@@ -32,7 +32,7 @@
 
 | Напрямок | Що реалізовано в WerkOS |
 | :--- | :--- |
-| **Кастомне ядро** | Linux **7.3.8** з `kernel.org` без сторонніх патчів, із вибраними WerkOS опціями: `PREEMPT_LAZY`, `1000 Hz`, `ntsync`, `sched_ext` (`scx_lavd`), `MGLRU` і модулем BBR. Можна зібрати ISO зі стандартним ядром Void. |
+| **Кастомне ядро** | Linux **7.3.9** з `kernel.org` без сторонніх патчів, із вибраними WerkOS опціями: `PREEMPT_LAZY`, `1000 Hz`, `ntsync`, `sched_ext` (`scx_lavd`), `MGLRU` і модулем BBR. Можна зібрати ISO зі стандартним ядром Void. |
 | **Ігровий стек** | `Gamescope`, `GameMode`, `MangoHud`, `Vulkan/Mesa`, `multilib`, опційний низьколатентний PipeWire, `ZRAM (zstd)` та правила I/O scheduler для поширених NVMe/SATA пристроїв. Приріст FPS не заявляється без вимірювань на конкретному обладнанні. |
 | **Шифрування та приватність** | Повне шифрування диска **LUKS2 (Argon2id)**, `Btrfs (zstd:3)` зі знімками (`werkos-snapshot`) і `@games (nodatacow)`, `nftables`, `dnscrypt-proxy`, рандомізація Wi-Fi MAC, `AppArmor + Landlock`, без core dumps. |
 | **Універсальність заліза** | Сумісність зі старими й новими CPU (`x86_64` + автовибір шифру AES-NI / Adiantum), BIOS із GRUB та UEFI із systemd-boot і підписаними UKI; UEFI dual boot не стискає Windows-розділи й не форматує ESP. |
@@ -50,6 +50,7 @@
 - **Зручний запуск ігор:** `werkos-game <команда>` вмикає GameMode, якщо він дозволений у Control Center; MangoHud додається лише коли його перемикач увімкнений. Для Steam: `werkos-game %command%` у Launch Options. Для мережі, Bluetooth та аудіо додані tray-аплети й `pavucontrol`.
 - **Тимчасовий ігровий профіль:** `werkos-game --temporary %command%` тимчасово перемикає профіль живлення на `performance` лише на час процесу гри й відновлює попередній профіль після завершення. Кнопка ігрового пресета в Control Center навмисно зберігає режим до наступної ручної зміни.
 - **Центр керування WerkOS:** окремі перемикачі для GameMode, MangoHud, планувальника й аудіозатримки, DNSCrypt, Wi-Fi MAC, firewall, AppArmor, обмежень ядра, core dumps і знімків перед оновленням. Ігрові пресети не змінюють захист чи приватність; зміна AppArmor потребує перезапуску.
+- **Каталог програм WerkOS:** окрема GUI-програма для встановлення Firefox, Steam, Discord, Telegram, VLC, GIMP і LibreOffice через Flatpak. Wine з Winetricks, Gecko та Mono, а також Bottles для керування Windows-програмами закріплені як рекомендовані. Wine встановлюється системно через XBPS із паролем адміністратора; підтримка Windows-програм неповна, зокрема античити, драйвери й частина DRM можуть не працювати. Каталог у `configs/software/apps.json` можна розширювати.
 
 ### Опційні мультимедійні залежності
 Щоб не збільшувати базову систему та ISO, GTK4/Libadwaita, GStreamer і підтримка віртуальної камери не встановлюються за замовчуванням. За потреби їх можна встановити окремо:
@@ -64,7 +65,7 @@ sudo werkos-multimedia-setup
 - **Шифрування диска:** інсталятор автоматично визначає наявність апаратного AES-NI — на сучасних CPU використовується `aes-xts-plain64`, на старіших без AES-NI — `xchacha12,aes-adiantum-plain64`.
 - **Пам'ять без витоку секретів:** замість дискового swap використовується стиснутий **ZRAM** у RAM, а збереження дампів пам'яті (`core dumps`) вимкнено.
 - **Мережева приватність:** фаєрвол `nftables` блокує вхідний трафік за замовчуванням, а звичайні DNS-запити проходять через DNSCrypt/Quad9 без EDNS Client Subnet. Bootstrap-запити для оновлення підписаного списку резолверів використовують звичайний DNS; DNSCrypt не приховує публічну IP-адресу. `NetworkManager` рандомізує Wi-Fi MAC і не виконує фонові connectivity-перевірки.
-- **Оновлення та відновлення:** графічний сеанс кожні 6 годин перевіряє налаштовані Void-репозиторії та сповіщає про доступні оновлення, нічого не встановлюючи автоматично. `sudo werkos-update` перед оновленням створює Btrfs-знімки root і home та архів поточного `/boot`. Поки немає підписаного віддаленого XBPS-репозиторію WerkOS, власні пакети доставляються новою збіркою ISO. Щоденний workflow перевіряє стабільні релізи власних пакетів ядра та `scx-scheds`; CodeQL аналізує Python-код, а Dependabot стежить за GitHub Actions.
+- **Оновлення та відновлення:** графічний сеанс кожні 6 годин перевіряє налаштовані Void-репозиторії та сповіщає про доступні оновлення, нічого не встановлюючи автоматично. `sudo werkos-update` перед оновленням створює Btrfs-знімки root і home та архів поточного `/boot`. Поки немає підписаного віддаленого XBPS-репозиторію WerkOS, власні пакети доставляються новою збіркою ISO. Щоденний workflow відстежує стабільні релізи ядра та `scx-scheds`, а також зміни закріплених upstream-джерел збірки; щотижневий digest збирає нові kernel CVE-оголошення, обговорення `sched-ext/scx` і новини Void для ручного розгляду. Ці сигнали не класифікуються автоматично як уразливості й не встановлюють оновлення. CodeQL аналізує Python-код; Dependabot alerts і security-fix PR-и ввімкнені для залежностей із графа (нині налаштовані GitHub Actions).
 - **Відновлення системи:** щоб повернути системний root і `/boot`, завантажтеся з Live ISO WerkOS, розблокуйте LUKS-розділ і змонтуйте top-level Btrfs (не `@`) перед вибором знімка:
 
   ```sh
@@ -145,6 +146,8 @@ sudo werkos-multimedia-setup
 Для офіційної збірки лишайте `build_kernel=true` — тоді workflow збере кастомне ядро Linux WerkOS і додасть його до Live ISO.
 
 ### 2. Локальна збірка на Linux / Void
+Для оновлення kernel template потрібні `gnupg`, `curl` і `xz`; скрипт перевіряє підпис архіву ядра закріпленим fingerprint kernel.org і зупиняється, якщо перевірка не проходить.
+
 ```sh
 # 1. За бажанням оновити версію ядра з kernel.org
 ./scripts/update-kernel.sh 7.3.8

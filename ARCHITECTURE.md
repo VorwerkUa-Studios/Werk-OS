@@ -69,7 +69,7 @@
   - `sbctl create-keys`
   - `sbctl enroll-keys --microsoft` *(критично для збереження працездатності UEFI Option ROM відеокарт та dual-boot Windows 11)*
   - Автоматичне підписання ядра/UKI через хук `/etc/kernel.d/post-install/99-werkos-sbctl`.
-- **Важливе застереження:** Secure Boot у Linux **не запускає** Windows-ексклюзивні kernel-античити (Riot Vanguard, EA AntiCheat, FACEIT), але захищає ваші дані від evil-maid атак та дозволяє тримати Secure Boot постійно ввімкненим при dual-boot із Windows 11.
+- **Важливе застереження:** Secure Boot у Linux **не запускає** Windows-ексклюзивні kernel-античити (Riot Vanguard, EA AntiCheat, FACEIT). Він може виявляти або блокувати незатверджені зміни до підписаного ланцюжка завантаження, якщо firmware keys захищені; сам по собі він не шифрує диск і не гарантує захист даних від фізичного доступу чи підміни firmware keys.
 
 ---
 

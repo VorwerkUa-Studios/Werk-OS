@@ -1,0 +1,22 @@
+# Template file for 'werkos-software'
+pkgname=werkos-software
+version=0.1.0
+revision=1
+short_desc="WerkOS application catalog and installer"
+maintainer="VorwerkUa-Studios <vorwerkua@ukr.net>"
+license="MIT"
+homepage="https://github.com/VorwerkUa-Studios/WerkOS"
+depends="
+ flatpak
+ gtk+3
+ python3-gobject
+ polkit
+"
+
+do_install() {
+	vbin "${FILESDIR}/werkos-software"
+	vinstall "${FILESDIR}/werkos_software.py" 644 usr/lib/werkos
+	vinstall "${FILESDIR}/werkos_software_ui.py" 644 usr/lib/werkos
+	vinstall "${FILESDIR}/apps.json" 644 usr/share/werkos-software catalog.json
+	vinstall "${FILESDIR}/werkos-software.desktop" 644 usr/share/applications
+}

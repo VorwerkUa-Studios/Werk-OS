@@ -138,7 +138,9 @@ After installation:
 4. Unlock the LUKS2 disk with your passphrase.
 5. Sign in with the created username.
 
-Open **WerkOS Control Center** for gaming, monitoring, privacy, protection, snapshots, and RGB controls.
+Open **WerkOS Control Center** for gaming, monitoring, privacy, protection, snapshots, and RGB controls. Open **WerkOS Software** from the applications menu to search for and install Firefox, Steam, Discord, Telegram, VLC, GIMP, and LibreOffice. Wine (with Winetricks, Gecko, and Mono) and Bottles are pinned as recommended Windows-compatibility options.
+
+Flathub applications install for the current user without administrator access. Wine is installed system-wide from configured XBPS repositories and requires administrator authentication. Bottles installs for the current user from Flathub. Review publishers and app permissions before installation; Discord and other third-party Flatpak packages are distributed through Flathub, not by WerkOS. Wine does not run every Windows application: kernel drivers, some DRM, and many anti-cheat systems may not work. The catalog is data-driven in `configs/software/apps.json`.
 
 The **Lighting** tab includes a system accent color wheel. It updates GTK,
 Waybar, Fuzzel, Mako, Foot, Tint2, Openbox/Labwc decorations, and window
@@ -228,7 +230,7 @@ Create or update with:
 sudo werkos-update
 ```
 
-The update command creates a Btrfs snapshot and `/boot` backup first. Until a signed remote WerkOS XBPS repository is available, this updates Void packages; new WerkOS package versions are delivered through ISO builds. A daily GitHub workflow tracks stable releases for `linux-werkos` and `scx-scheds` and opens an issue for review.
+The update command creates a Btrfs snapshot and `/boot` backup first. Until a signed remote WerkOS XBPS repository is available, this updates Void packages; new WerkOS package versions are delivered through ISO builds. A daily GitHub workflow tracks stable releases for `linux-werkos` and `scx-scheds` and changes to pinned Void build sources. A weekly digest collects kernel CVE announcements, `sched-ext/scx` discussions, and Void news for human review; these posts are signals, not automatically verified vulnerabilities, and no updates are installed.
 
 Snapshots are available in:
 

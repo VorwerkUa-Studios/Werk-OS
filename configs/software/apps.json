@@ -1,0 +1,166 @@
+{
+  "version": 1,
+  "apps": [
+    {
+      "id": "wine",
+      "source": "xbps",
+      "publisher": "Void Linux",
+      "packages": [
+        "wine",
+        "winetricks",
+        "wine-gecko",
+        "wine-mono"
+      ],
+      "featured": true,
+      "name": {
+        "en": "Wine",
+        "uk": "Wine"
+      },
+      "summary": {
+        "en": "Run supported Windows apps; includes Winetricks, Gecko, and Mono support",
+        "uk": "Запуск сумісних програм Windows; Winetricks, Gecko і Mono у комплекті"
+      },
+      "category": {
+        "en": "Windows compatibility",
+        "uk": "Сумісність із Windows"
+      }
+    },
+    {
+      "id": "com.usebottles.bottles",
+      "source": "flatpak",
+      "publisher": "The Bottles Contributors",
+      "featured": true,
+      "name": {
+        "en": "Bottles",
+        "uk": "Bottles"
+      },
+      "summary": {
+        "en": "Manage Wine environments and run Windows apps and games",
+        "uk": "Керуйте середовищами Wine і запускайте програми та ігри Windows"
+      },
+      "category": {
+        "en": "Windows compatibility",
+        "uk": "Сумісність із Windows"
+      }
+    },
+    {
+      "id": "org.mozilla.firefox",
+      "source": "flatpak",
+      "publisher": "Mozilla",
+      "name": {
+        "en": "Firefox",
+        "uk": "Firefox"
+      },
+      "summary": {
+        "en": "Web browser from Mozilla",
+        "uk": "Веббраузер від Mozilla"
+      },
+      "category": {
+        "en": "Internet",
+        "uk": "Інтернет"
+      }
+    },
+    {
+      "id": "com.valvesoftware.Steam",
+      "source": "flatpak",
+      "publisher": "Valve (Flathub package)",
+      "name": {
+        "en": "Steam",
+        "uk": "Steam"
+      },
+      "summary": {
+        "en": "PC gaming platform",
+        "uk": "Платформа для комп'ютерних ігор"
+      },
+      "category": {
+        "en": "Games",
+        "uk": "Ігри"
+      }
+    },
+    {
+      "id": "com.discordapp.Discord",
+      "source": "flatpak",
+      "publisher": "Flathub community package",
+      "name": {
+        "en": "Discord",
+        "uk": "Discord"
+      },
+      "summary": {
+        "en": "Text, voice, and video chat",
+        "uk": "Текстове, голосове й відеоспілкування"
+      },
+      "category": {
+        "en": "Communication",
+        "uk": "Спілкування"
+      }
+    },
+    {
+      "id": "org.telegram.desktop",
+      "source": "flatpak",
+      "publisher": "Telegram",
+      "name": {
+        "en": "Telegram",
+        "uk": "Telegram"
+      },
+      "summary": {
+        "en": "Messaging app for desktop",
+        "uk": "Месенджер для комп'ютера"
+      },
+      "category": {
+        "en": "Communication",
+        "uk": "Спілкування"
+      }
+    },
+    {
+      "id": "org.videolan.VLC",
+      "source": "flatpak",
+      "publisher": "VideoLAN",
+      "name": {
+        "en": "VLC",
+        "uk": "VLC"
+      },
+      "summary": {
+        "en": "Open-source media player",
+        "uk": "Мультимедійний програвач із відкритим кодом"
+      },
+      "category": {
+        "en": "Media",
+        "uk": "Мультимедіа"
+      }
+    },
+    {
+      "id": "org.gimp.GIMP",
+      "source": "flatpak",
+      "publisher": "GIMP Team",
+      "name": {
+        "en": "GIMP",
+        "uk": "GIMP"
+      },
+      "summary": {
+        "en": "Image editor",
+        "uk": "Редактор зображень"
+      },
+      "category": {
+        "en": "Graphics",
+        "uk": "Графіка"
+      }
+    },
+    {
+      "id": "org.libreoffice.LibreOffice",
+      "source": "flatpak",
+      "publisher": "The Document Foundation",
+      "name": {
+        "en": "LibreOffice",
+        "uk": "LibreOffice"
+      },
+      "summary": {
+        "en": "Office suite",
+        "uk": "Офісний пакет"
+      },
+      "category": {
+        "en": "Office",
+        "uk": "Офіс"
+      }
+    }
+  ]
+}
