@@ -1,8 +1,8 @@
 # Template file for 'linux-werkos'
 # Pure upstream kernel.org x86_64 kernel with sched_ext, PREEMPT_LAZY, ntsync, ZRAM, Btrfs, AppArmor & Landlock.
 pkgname=linux-werkos
-version=7.3.8
-revision=2
+version=7.3.9
+revision=1
 archs="x86_64"
 _kernver="${version}-werkos"
 wrksrc="linux-${version}"
@@ -13,7 +13,7 @@ maintainer="VorwerkUa-Studios <vorwerkua@ukr.net>"
 license="GPL-2.0-only"
 homepage="https://github.com/VorwerkUa-Studios/WerkOS"
 distfiles="https://cdn.kernel.org/pub/linux/kernel/v${version%%.*}.x/linux-${version}.tar.xz"
-checksum="92e118f37ec9971bb20f91144cc5907fac4af7899f60109681ce2462e0e22eec"
+checksum="0b4e36affa68dcfe85fee4575e1760060fbf5d47b1794d63f9509c1a5dcc34ae"
 nodebug=yes
 nostrip=yes
 noverifyrdeps=yes

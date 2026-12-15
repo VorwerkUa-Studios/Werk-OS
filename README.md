@@ -150,7 +150,7 @@ sudo werkos-multimedia-setup
 
 ```sh
 # 1. За бажанням оновити версію ядра з kernel.org
-./scripts/update-kernel.sh 7.3.8
+./scripts/update-kernel.sh 7.3.9
 
 # 2. Зібрати кастомні пакети WerkOS (запускати від звичайного користувача)
 BUILD_KERNEL=1 ./iso/build-overlay.sh

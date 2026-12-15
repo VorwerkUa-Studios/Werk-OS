@@ -610,9 +610,9 @@ class ReleaseConfigurationTests(unittest.TestCase):
         template = (ROOT / "overlay" / "srcpkgs" / "linux-werkos" / "template").read_text(
             encoding="utf-8"
         )
-        self.assertIn("version=7.3.8", template)
+        self.assertIn("version=7.3.9", template)
         self.assertIn(
-            "92e118f37ec9971bb20f91144cc5907fac4af7899f60109681ce2462e0e22eec",
+            "0b4e36affa68dcfe85fee4575e1760060fbf5d47b1794d63f9509c1a5dcc34ae",
             template,
         )
 
