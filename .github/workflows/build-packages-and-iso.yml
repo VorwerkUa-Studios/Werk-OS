@@ -65,7 +65,7 @@ jobs:
       - name: Restore cached WerkOS kernel
         if: ${{ github.event.inputs.build_kernel == 'true' && github.event.inputs.force_kernel_rebuild != 'true' }}
         id: kernel_cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: build/kernel-artifact
           key: ${{ steps.kernel_key.outputs.key }}
@@ -112,7 +112,7 @@ jobs:
 
       - name: Save WerkOS kernel cache
         if: ${{ github.event.inputs.build_kernel == 'true' && steps.kernel_mode.outputs.cached == 'false' && steps.kernel_mode.outputs.value == '1' }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: build/kernel-artifact
           key: ${{ steps.kernel_key.outputs.key }}
