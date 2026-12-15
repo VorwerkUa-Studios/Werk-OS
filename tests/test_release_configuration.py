@@ -1,4 +1,5 @@
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -393,6 +394,13 @@ class ReleaseConfigurationTests(unittest.TestCase):
         entry = (
             ROOT / "configs" / "desktop" / "applications" / "werkos-software.desktop"
         ).read_text(encoding="utf-8")
+        base = (ROOT / "overlay" / "srcpkgs" / "werkos-base" / "template").read_text(
+            encoding="utf-8"
+        )
+        base_version = re.search(r"^version=(.+)$", base, re.MULTILINE).group(1)
+        base_revision = re.search(r"^revision=(.+)$", base, re.MULTILINE).group(1)
+        self.assertIn(f"werkos-base>={base_version}_{base_revision}", desktop)
+        self.assertNotIn("werkos-base>=${version}_${revision}", desktop)
         self.assertIn("werkos-software>=0.1.0_1", desktop)
         self.assertIn("flatpak", package)
         self.assertIn("configs/software/apps.json", build)
