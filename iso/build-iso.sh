@@ -73,9 +73,19 @@ old = 'install_packages\n'
 new = """install_packages
 
 if [ "$LINUX_VERSION" = linux-werkos ]; then
+    kernel_modules_dir="$(find "$ROOTFS/usr/lib/modules" -mindepth 1 -maxdepth 1 -type d -name '*-werkos' -print -quit)"
+    [ -n "$kernel_modules_dir" ] || die "Failed to find installed linux-werkos modules"
+    KERNELVERSION="${kernel_modules_dir##*/}"
+
     kernel_file="$(find "$ROOTFS"/boot -maxdepth 1 -type f -name 'vmlinuz-*-werkos' -print -quit)"
     [ -n "$kernel_file" ] || die "Failed to find installed linux-werkos kernel"
-    KERNELVERSION="${kernel_file##*/vmlinuz-}"
+    if [ "$kernel_file" != "$ROOTFS/boot/vmlinuz-${KERNELVERSION}" ]; then
+        mv "$kernel_file" "$ROOTFS/boot/vmlinuz-${KERNELVERSION}"
+    fi
+
+    command -v depmod >/dev/null 2>&1 || die "depmod is required for linux-werkos"
+    depmod -b "$ROOTFS" "$KERNELVERSION" || die "Failed to generate linux-werkos module dependencies"
+    [ -s "$kernel_modules_dir/modules.dep" ] || die "linux-werkos modules.dep was not generated"
 fi
 """
 if 'install_packages\n' not in contents:

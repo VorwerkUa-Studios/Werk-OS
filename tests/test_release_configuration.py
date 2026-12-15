@@ -283,6 +283,13 @@ class ReleaseConfigurationTests(unittest.TestCase):
         symlink_line = 'ln -s "/usr/src/kernel-headers-${kernver_full}" "${DESTDIR}/usr/lib/modules/${kernver_full}/build"'
         self.assertLess(template.index(module_directory), template.index(symlink_line))
 
+    def test_live_iso_matches_kernel_image_to_modules_and_generates_depmod_metadata(self):
+        build_script = (ROOT / "iso" / "build-iso.sh").read_text(encoding="utf-8")
+        self.assertIn('KERNELVERSION="${kernel_modules_dir##*/}"', build_script)
+        self.assertIn('"$ROOTFS/boot/vmlinuz-${KERNELVERSION}"', build_script)
+        self.assertIn('depmod -b "$ROOTFS" "$KERNELVERSION"', build_script)
+        self.assertIn('"$kernel_modules_dir/modules.dep"', build_script)
+
     def test_control_center_has_hardware_monitor_and_lighting(self):
         control = (ROOT / "configs" / "bin" / "werkos-control").read_text(encoding="utf-8")
         base = (ROOT / "overlay" / "srcpkgs" / "werkos-base" / "template").read_text(
