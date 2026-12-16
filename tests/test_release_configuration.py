@@ -25,6 +25,11 @@ class ReleaseConfigurationTests(unittest.TestCase):
         self.assertIn("qt6-qt5compat-devel", template)
         self.assertIn("qt6-qt5compat", template)
         self.assertIn("git", template)
+        self.assertIn(
+            "sed -i '/^add_custom_target(download_linuxdeploy$/,/^)/d; "
+            "/^add_custom_target(appimage$/,/^)/d' cmake/PackagingLinux.cmake",
+            template,
+        )
         self.assertIn('"notepadnext"', overlay)
     def test_devices_manager_has_windows_actions(self):
         devices = (ROOT / "configs" / "bin" / "werkos-devices").read_text(encoding="utf-8")
