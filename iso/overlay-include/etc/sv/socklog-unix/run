@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+
+while [ ! -e /run/werkos-log-storage-ready ]; do
+	sleep 1
+done
+
+exec chpst -U nobody:nogroup socklog unix /dev/log 2>&1

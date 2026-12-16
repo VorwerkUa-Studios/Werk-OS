@@ -8,6 +8,46 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReleaseConfigurationTests(unittest.TestCase):
+    def test_live_iso_shows_login_details_and_persists_bounded_logs_to_ventoy(self):
+        profile = (ROOT / "iso" / "profiles" / "werkos-universal.conf").read_text(
+            encoding="utf-8"
+        )
+        build_iso = (ROOT / "iso" / "build-iso.sh").read_text(encoding="utf-8")
+        greetd = (ROOT / "iso" / "live-config" / "greetd.toml").read_text(
+            encoding="utf-8"
+        )
+        issue = (ROOT / "iso" / "overlay-include" / "etc" / "issue").read_text(
+            encoding="utf-8"
+        )
+        log_run = (
+            ROOT
+            / "iso"
+            / "overlay-include"
+            / "etc"
+            / "sv"
+            / "socklog-unix"
+            / "log"
+            / "run"
+        ).read_text(encoding="utf-8")
+        kernel_log_run = (
+            ROOT / "iso" / "overlay-include" / "etc" / "sv" / "nanoklogd" / "run"
+        ).read_text(encoding="utf-8")
+        readme = (
+            ROOT / "iso" / "overlay-include" / "etc" / "skel" / "README-WERKOS.txt"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("socklog-void", profile)
+        self.assertIn("socklog-unix nanoklogd", build_iso)
+        self.assertIn("iso/live-config/greetd.toml", build_iso)
+        self.assertIn("tuigreet --time --issue", greetd)
+        self.assertIn("Login / Вхід: root", issue)
+        self.assertIn("Password / Пароль: voidlinux", issue)
+        self.assertIn("/dev/disk/by-label/Ventoy", log_run)
+        self.assertIn("mount --bind", log_run)
+        self.assertIn("svlogd -ttt -s 10485760 -n 12", log_run)
+        self.assertIn("[ ! -S /dev/log ]", kernel_log_run)
+        self.assertIn("about 1.8 GiB", readme)
+
     def test_notepadnext_uses_native_xbps_source_package(self):
         template = (
             ROOT / "overlay" / "srcpkgs" / "notepadnext" / "template"

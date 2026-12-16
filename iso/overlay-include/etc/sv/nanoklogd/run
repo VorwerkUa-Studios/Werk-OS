@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+
+while [ ! -e /run/werkos-log-storage-ready ] || [ ! -S /dev/log ]; do
+	sleep 1
+done
+
+exec chpst -u nobody:nogroup nanoklogd

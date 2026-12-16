@@ -1,0 +1,70 @@
+#!/bin/sh
+set -eu
+
+ready=/run/werkos-log-storage-ready
+mount_dir=/run/werkos-log-usb
+log_dir=/var/log/socklog
+usb_log_dir=${mount_dir}/WerkOS-logs/socklog
+device=/dev/disk/by-label/Ventoy
+
+mkdir -p "${mount_dir}" "${log_dir}"
+
+if [ ! -e "${ready}" ]; then
+	attempt=0
+	while [ ! -b "${device}" ] && [ "${attempt}" -lt 30 ]; do
+		sleep 1
+		attempt=$((attempt + 1))
+	done
+
+	if [ -b "${device}" ] && mount -o rw,nosuid,nodev,noexec "${device}" "${mount_dir}" \
+		&& mountpoint -q "${mount_dir}"; then
+		if mkdir -p "${usb_log_dir}"; then
+			storage_ready=1
+			for category_dir in "${log_dir}"/*; do
+				[ -d "${category_dir}" ] || continue
+				usb_category_dir=${usb_log_dir}/${category_dir##*/}
+				if ! mkdir -p "${usb_category_dir}"; then
+					storage_ready=0
+					break
+				fi
+				if [ -f "${category_dir}/config" ] && [ ! -e "${usb_category_dir}/config" ]; then
+					if ! cp -p "${category_dir}/config" "${usb_category_dir}/config"; then
+						storage_ready=0
+						break
+					fi
+				fi
+			done
+
+			if [ "${storage_ready}" -eq 1 ] && mount --bind "${usb_log_dir}" "${log_dir}"; then
+				if ! cat > "${mount_dir}/WerkOS-logs/README.txt" <<'EOF'
+WerkOS Live logs
+
+These are system and kernel logs from this live session. They may contain
+hardware details, device names, network addresses, and file paths.
+
+Logs are rotated and capped at approximately 1.8 GiB total. Copy this folder
+when reporting a problem; remove it when no longer needed.
+EOF
+				then
+					printf '%s\n' "WerkOS: could not write the log-storage README to Ventoy." > /dev/console
+				fi
+				printf '%s\n' ready > "${ready}"
+			else
+				if ! umount "${mount_dir}"; then
+					printf '%s\n' "WerkOS: failed to unmount Ventoy after preparing log storage." > /dev/console
+				fi
+			fi
+		else
+			if ! umount "${mount_dir}"; then
+				printf '%s\n' "WerkOS: failed to unmount Ventoy after creating log directories failed." > /dev/console
+			fi
+		fi
+	fi
+
+	if [ ! -e "${ready}" ]; then
+		printf '%s\n' "WerkOS: Ventoy log storage unavailable; logs are temporary for this session." > /dev/console
+		printf '%s\n' temporary > "${ready}"
+	fi
+fi
+
+exec svlogd -ttt -s 10485760 -n 12 "${log_dir}"/*

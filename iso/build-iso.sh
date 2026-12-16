@@ -125,7 +125,7 @@ rm -rf "${LIVE_INCLUDE}"
 mkdir -p "${LIVE_INCLUDE}/usr/local/sbin"
 cp -a "${ROOT_DIR}/iso/overlay-include/." "${LIVE_INCLUDE}/"
 mkdir -p "${LIVE_INCLUDE}/etc/greetd"
-cp -a "${ROOT_DIR}/configs/greetd/config.toml" "${LIVE_INCLUDE}/etc/greetd/config.toml"
+cp -a "${ROOT_DIR}/iso/live-config/greetd.toml" "${LIVE_INCLUDE}/etc/greetd/config.toml"
 mkdir -p "${LIVE_INCLUDE}/etc/dnscrypt-proxy"
 cp -a "${ROOT_DIR}/configs/security/dnscrypt-proxy.toml" \
 	"${LIVE_INCLUDE}/etc/dnscrypt-proxy/dnscrypt-proxy.toml"
@@ -147,7 +147,7 @@ fi
 PKGS="$(printf '%s' "${PKGS}" | tr '\n' ' ' | xargs)"
 
 ISO_NAME="werkos-universal-${WERKOS_ARCH}-$(date +%Y%m%d).iso"
-LIVE_SERVICES="NetworkManager dbus elogind seatd greetd earlyoom bluetoothd nftables dnscrypt-proxy werkos-zram werkos-scx"
+LIVE_SERVICES="NetworkManager dbus elogind seatd greetd earlyoom bluetoothd nftables dnscrypt-proxy werkos-zram werkos-scx socklog-unix nanoklogd"
 
 echo "==> Building WerkOS Live ISO via void-mklive/mklive.sh..."
 (
