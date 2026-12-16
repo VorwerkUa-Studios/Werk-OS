@@ -1,0 +1,18 @@
+# WerkOS package for the official PhotoCraft Linux build
+pkgname=photocraft
+version=0.24.6
+revision=1
+short_desc="Native Photoshop-style Rust image editor"
+maintainer="VorwerkUa-Studios <vorwerkua@ukr.net>"
+license="MIT OR Apache-2.0"
+homepage="https://getartcraft.com/apps/photocraft"
+distfiles="https://github.com/storytold/photocraft/releases/download/v${version}/photocraft-${version}-linux-x86_64.tar.gz"
+checksum=b4fe2594df1481a3c24348ecfaab2611e8594f757373b70975f5802635a27859
+
+do_install() {
+	vmkdir usr/bin
+	cp -a "${wrksrc}/bin/." "${DESTDIR}/usr/bin/"
+
+	vmkdir usr/share
+	cp -a "${wrksrc}/share/." "${DESTDIR}/usr/share/"
+}

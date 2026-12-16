@@ -1,0 +1,67 @@
+# WerkOS PhotoGIMP launcher and setup helper
+pkgname=werkos-photogimp
+version=3.1
+revision=1
+short_desc="WerkOS launcher and setup helper for the official PhotoGIMP patch"
+maintainer="VorwerkUa-Studios <vorwerkua@ukr.net>"
+license="GPL-3.0-or-later"
+homepage="https://github.com/Diolinux/PhotoGIMP"
+depends="gimp curl unzip desktop-file-utils"
+distfiles="https://github.com/Diolinux/PhotoGIMP/releases/download/3.1/PhotoGIMP-linux.zip"
+checksum=bf0e1279870d40152beb3e702cf3e4e01a6892031a1ace5bc4a9b858894b584e
+
+do_install() {
+	vmkdir etc/skel/.config/GIMP/3.0
+	vcopy "${wrksrc}/PhotoGIMP-linux/.config/GIMP/3.0/." etc/skel/.config/GIMP/3.0
+	vmkdir etc/skel/.local/share
+	vcopy "${wrksrc}/PhotoGIMP-linux/.local/share/." etc/skel/.local/share
+
+	vmkdir usr/bin
+	cat > "${DESTDIR}/usr/bin/werkos-photogimp" <<'EOF'
+#!/bin/sh
+set -eu
+
+exec gimp "$@"
+EOF
+	chmod 755 "${DESTDIR}/usr/bin/werkos-photogimp"
+
+	vmkdir usr/share/applications
+	cat > "${DESTDIR}/usr/share/applications/io.github.diolinux.PhotoGIMP.desktop" <<'EOF'
+[Desktop Entry]
+Name=PhotoGIMP
+GenericName=Image Editor
+Comment=GIMP with the PhotoGIMP Photoshop-like setup
+Exec=gimp %F
+TryExec=gimp
+Icon=photogimp
+Terminal=false
+Type=Application
+Categories=Graphics;2DGraphics;RasterGraphics;
+MimeType=image/bmp;image/gif;image/jpeg;image/png;image/tiff;image/x-xcf;
+StartupNotify=true
+EOF
+
+	cat > "${DESTDIR}/usr/bin/werkos-photogimp-apply" <<'EOF'
+#!/bin/sh
+set -eu
+
+marker="${HOME}/.config/GIMP/.werkos-photogimp-v3.1"
+source_dir=/etc/skel/.config/GIMP/3.0
+
+[ -f "${marker}" ] && exit 0
+mkdir -p "${HOME}/.config/GIMP"
+
+if [ -d "${HOME}/.config/GIMP/3.0" ]; then
+	backup="${HOME}/.config/GIMP/PhotoGIMP-backup-$(date +%Y%m%d-%H%M%S)"
+	mkdir -p "${backup}"
+	cp -a "${HOME}/.config/GIMP/3.0/." "${backup}/"
+fi
+
+mkdir -p "${HOME}/.config/GIMP/3.0"
+cp -a "${source_dir}/." "${HOME}/.config/GIMP/3.0/"
+cp -a /etc/skel/.local/share/. "${HOME}/.local/share/"
+mkdir -p "${HOME}/.config/GIMP"
+touch "${marker}"
+EOF
+	chmod 755 "${DESTDIR}/usr/bin/werkos-photogimp-apply"
+}

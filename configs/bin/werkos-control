@@ -230,7 +230,6 @@ class WerkOSControl(Gtk.Window):
         self.notebook.append_page(self.make_package_page(), Gtk.Label(label="Шрифти й пакети"))
         self.notebook.append_page(self.make_apps_page(), Gtk.Label(label="Програми"))
         self.notebook.append_page(self.make_power_page(), Gtk.Label(label="Живлення"))
-        self.notebook.append_page(self.make_monitor_page(), Gtk.Label(label="Навантаження"))
         self.notebook.append_page(self.make_lighting_page(), Gtk.Label(label="Підсвітка"))
 
         self.status_label = Gtk.Label(label="Перемикачі застосовуються одразу.")

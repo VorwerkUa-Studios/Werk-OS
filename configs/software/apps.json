@@ -67,6 +67,24 @@
       }
     },
     {
+      "id": "com.github.dail8859.NotepadNext",
+      "source": "flatpak",
+      "publisher": "dail8859",
+      "featured": true,
+      "name": {
+        "en": "Notepad Next",
+        "uk": "Notepad Next"
+      },
+      "summary": {
+        "en": "Lightweight Notepad++-compatible editor with tabs and syntax highlighting",
+        "uk": "Легкий редактор у стилі Notepad++ із вкладками та підсвіткою синтаксису"
+      },
+      "category": {
+        "en": "Development",
+        "uk": "Розробка"
+      }
+    },
+    {
       "id": "wine",
       "source": "xbps",
       "publisher": "Void Linux",
@@ -227,19 +245,123 @@
       }
     },
     {
+      "id": "xarchiver",
+      "source": "xbps",
+      "publisher": "Xarchiver contributors",
+      "packages": [
+        "xarchiver"
+      ],
+      "featured": true,
+      "name": {
+        "en": "Xarchiver",
+        "uk": "Xarchiver"
+      },
+      "summary": {
+        "en": "Lightweight archive manager for ZIP, 7Z, TAR, RAR and other formats",
+        "uk": "Легкий менеджер архівів для ZIP, 7Z, TAR, RAR та інших форматів"
+      },
+      "category": {
+        "en": "Utilities",
+        "uk": "Утиліти"
+      }
+    },
+    {
+      "id": "gnome-disks",
+      "source": "xbps",
+      "publisher": "GNOME",
+      "packages": ["gnome-disks"],
+      "featured": true,
+      "name": {"en": "GNOME Disks", "uk": "GNOME Disks"},
+      "summary": {
+        "en": "Disk partitions, mounts, SMART data, and drive health",
+        "uk": "Розділи дисків, монтування, SMART-дані та стан накопичувачів"
+      },
+      "category": {"en": "Utilities", "uk": "Утиліти"}
+    },
+    {
+      "id": "baobab",
+      "source": "xbps",
+      "publisher": "GNOME",
+      "packages": ["baobab"],
+      "name": {"en": "Disk Usage Analyzer", "uk": "Аналізатор дискового простору"},
+      "summary": {
+        "en": "Find folders and files that use disk space",
+        "uk": "Знаходьте папки й файли, які займають місце на диску"
+      },
+      "category": {"en": "Utilities", "uk": "Утиліти"}
+    },
+    {
+      "id": "gnome-calculator",
+      "source": "xbps",
+      "publisher": "GNOME",
+      "packages": ["gnome-calculator"],
+      "name": {"en": "Calculator", "uk": "Калькулятор"},
+      "summary": {
+        "en": "Basic and advanced calculator",
+        "uk": "Простий і розширений калькулятор"
+      },
+      "category": {"en": "Utilities", "uk": "Утиліти"}
+    },
+    {
+      "id": "gnome-logs",
+      "source": "xbps",
+      "publisher": "GNOME",
+      "packages": ["gnome-logs"],
+      "name": {"en": "Logs", "uk": "Журнал системи"},
+      "summary": {
+        "en": "View and filter system and application logs",
+        "uk": "Перегляд і фільтрація системних журналів і журналів застосунків"
+      },
+      "category": {"en": "Utilities", "uk": "Утиліти"}
+    },
+    {
+      "id": "system-config-printer",
+      "source": "xbps",
+      "publisher": "Fedora / Void Linux",
+      "packages": ["system-config-printer"],
+      "name": {"en": "Printer Manager", "uk": "Керування принтером"},
+      "summary": {
+        "en": "Add, configure, and troubleshoot printers",
+        "uk": "Додавання, налаштування та діагностика принтерів"
+      },
+      "category": {"en": "Utilities", "uk": "Утиліти"}
+    },
+    {
       "id": "gimp",
       "source": "xbps",
       "publisher": "GIMP Team",
       "packages": [
-        "gimp"
+        "gimp",
+        "werkos-photogimp"
       ],
       "name": {
         "en": "GIMP",
         "uk": "GIMP"
       },
       "summary": {
-        "en": "Image editor",
-        "uk": "Редактор зображень"
+        "en": "Image editor with automatically applied PhotoGIMP Photoshop-like setup",
+        "uk": "Редактор зображень із автоматично застосованим налаштуванням PhotoGIMP у стилі Photoshop"
+      },
+      "category": {
+        "en": "Graphics",
+        "uk": "Графіка"
+      }
+    },
+    {
+      "id": "photocraft",
+      "source": "xbps",
+      "publisher": "ArtCraft / Storytold",
+      "packages": [
+        "photocraft"
+      ],
+      "featured": true,
+      "name": {
+        "en": "PhotoCraft",
+        "uk": "PhotoCraft"
+      },
+      "summary": {
+        "en": "Native Rust Photoshop-style image editor with PSD and PSB support",
+        "uk": "Нативний редактор у стилі Photoshop на Rust із підтримкою PSD і PSB"
       },
       "category": {
         "en": "Graphics",
@@ -251,7 +373,8 @@
       "source": "xbps",
       "publisher": "The Document Foundation",
       "packages": [
-        "libreoffice"
+        "libreoffice",
+        "werkos-libreoffice"
       ],
       "name": {
         "en": "LibreOffice",

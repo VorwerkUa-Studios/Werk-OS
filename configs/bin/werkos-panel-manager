@@ -15,11 +15,12 @@ CONFIG_HOME = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"
 WAYBAR_CONFIG = CONFIG_HOME / "waybar" / "config.jsonc"
 PANEL_STATE = CONFIG_HOME / "werkos" / "panel.json"
 
-DEFAULT_LEFT = ["custom/start", "custom/pin-term", "custom/pin-files", "wlr/taskbar"]
+DEFAULT_LEFT = ["custom/start", "custom/search", "custom/pin-term", "custom/pin-files", "wlr/taskbar"]
 DEFAULT_RIGHT = ["tray", "pulseaudio", "network", "battery", "clock"]
 DEFAULT_HIDDEN = []
 MODULE_NAMES = {
     "custom/start": "Пуск",
+    "custom/search": "Пошук",
     "custom/pin-term": "Термінал",
     "custom/pin-files": "Файли",
     "wlr/taskbar": "Вікна",

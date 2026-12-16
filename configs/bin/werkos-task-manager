@@ -1,0 +1,223 @@
+#!/usr/bin/python3
+import os
+import shutil
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import GLib, Gtk
+
+
+def human_bytes(value):
+    value = max(0, int(value))
+    units = ("B", "KiB", "MiB", "GiB", "TiB")
+    unit = 0
+    while value >= 1024 and unit < len(units) - 1:
+        value /= 1024
+        unit += 1
+    return f"{value:.1f} {units[unit]}" if unit else f"{value} B"
+
+
+class TaskManager(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="WerkOS Task Manager")
+        self.set_default_size(980, 620)
+        self.set_border_width(12)
+
+        notebook = Gtk.Notebook()
+        notebook.append_page(self.make_performance(), Gtk.Label(label="Продуктивність"))
+        notebook.append_page(self.make_processes(), Gtk.Label(label="Процеси"))
+        notebook.append_page(self.make_startup(), Gtk.Label(label="Автозапуск"))
+        notebook.append_page(self.make_services(), Gtk.Label(label="Служби"))
+        self.add(notebook)
+        self.process_store = None
+        GLib.timeout_add_seconds(2, self.refresh_processes)
+        GLib.timeout_add_seconds(1, self.refresh_performance)
+
+    def meter(self, title):
+        frame = Gtk.Frame(label=f" {title} ")
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        box.set_border_width(10)
+        progress = Gtk.ProgressBar()
+        progress.set_size_request(-1, 22)
+        label = Gtk.Label(label="—")
+        label.set_xalign(0)
+        box.pack_start(progress, False, False, 0)
+        box.pack_start(label, False, False, 0)
+        frame.add(box)
+        return frame, progress, label
+
+    def make_performance(self):
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        page.set_border_width(12)
+        self.cpu_meter = self.meter("Процесор")
+        self.memory_meter = self.meter("Оперативна пам'ять")
+        self.disk_meter = self.meter("Диск")
+        self.gpu_meter = self.meter("Відеокарта")
+        for meter in (self.cpu_meter, self.memory_meter, self.disk_meter, self.gpu_meter):
+            page.pack_start(meter[0], False, False, 0)
+        self.previous_cpu = None
+        return page
+
+    def read_cpu(self):
+        try:
+            fields = [int(value) for value in Path("/proc/stat").read_text().splitlines()[0].split()[1:]]
+            idle = fields[3] + (fields[4] if len(fields) > 4 else 0)
+            total = sum(fields)
+            previous = self.previous_cpu
+            self.previous_cpu = (total, idle)
+            if not previous:
+                return 0
+            total_delta = total - previous[0]
+            idle_delta = idle - previous[1]
+            return round((1 - idle_delta / total_delta) * 100) if total_delta else 0
+        except (OSError, ValueError, IndexError):
+            return 0
+
+    def refresh_performance(self):
+        cpu = max(0, min(100, self.read_cpu()))
+        self.cpu_meter[1].set_fraction(cpu / 100)
+        self.cpu_meter[2].set_text(f"{cpu}%")
+
+        try:
+            values = {}
+            for line in Path("/proc/meminfo").read_text().splitlines():
+                name, value = line.split(":", 1)
+                values[name] = int(value.split()[0]) * 1024
+            used = values["MemTotal"] - values.get("MemAvailable", values["MemFree"])
+            percent = round(used / values["MemTotal"] * 100)
+            self.memory_meter[1].set_fraction(used / values["MemTotal"])
+            self.memory_meter[2].set_text(f"{percent}% · {human_bytes(used)} / {human_bytes(values['MemTotal'])}")
+        except (OSError, KeyError, ValueError):
+            self.memory_meter[2].set_text("Недоступно")
+
+        try:
+            usage = shutil.disk_usage("/")
+            percent = round(usage.used / usage.total * 100) if usage.total else 0
+            self.disk_meter[1].set_fraction(usage.used / usage.total if usage.total else 0)
+            self.disk_meter[2].set_text(f"{percent}% · {human_bytes(usage.used)} / {human_bytes(usage.total)}")
+        except OSError:
+            self.disk_meter[2].set_text("Недоступно")
+
+        gpu_text = "Не знайдено"
+        nvidia = shutil.which("nvidia-smi")
+        if nvidia:
+            try:
+                result = subprocess.run(
+                    [nvidia, "--query-gpu=utilization.gpu,memory.used,memory.total", "--format=csv,noheader,nounits"],
+                    capture_output=True, text=True, timeout=3, check=False,
+                )
+                if result.returncode == 0:
+                    parts = [item.strip() for item in result.stdout.strip().split(",", 1)]
+                    gpu_text = f"{parts[0]}%"
+                    if len(parts) > 1:
+                        gpu_text += f" · {parts[1].replace(', ', ' / ')} MiB"
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        self.gpu_meter[2].set_text(gpu_text)
+        return True
+
+    def make_processes(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        box.set_border_width(8)
+        toolbar = Gtk.Box(spacing=6)
+        end_button = Gtk.Button(label="Завершити процес")
+        end_button.connect("clicked", self.end_process)
+        refresh_button = Gtk.Button(label="Оновити")
+        refresh_button.connect("clicked", lambda _button: self.refresh_processes())
+        toolbar.pack_start(end_button, False, False, 0)
+        toolbar.pack_start(refresh_button, False, False, 0)
+        box.pack_start(toolbar, False, False, 0)
+        self.process_store = Gtk.ListStore(str, str, str, str)
+        tree = Gtk.TreeView(model=self.process_store)
+        for index, title in enumerate(("PID", "Назва", "CPU", "Пам'ять")):
+            tree.append_column(Gtk.TreeViewColumn(title, Gtk.CellRendererText(), text=index))
+        tree.set_headers_clickable(True)
+        tree.get_selection().set_mode(Gtk.SelectionMode.SINGLE)
+        self.process_tree = tree
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_vexpand(True)
+        scroll.add(tree)
+        box.pack_start(scroll, True, True, 0)
+        return box
+
+    def refresh_processes(self):
+        if self.process_store is None:
+            return True
+        try:
+            result = subprocess.run(
+                ["ps", "-eo", "pid=,comm=,%cpu=,%mem="],
+                capture_output=True, text=True, timeout=3, check=False,
+            )
+            rows = []
+            for line in result.stdout.splitlines():
+                parts = line.split()
+                if len(parts) >= 4:
+                    rows.append((parts[0], parts[1], parts[2], parts[3]))
+            rows.sort(key=lambda row: float(row[2]), reverse=True)
+            self.process_store.clear()
+            for row in rows[:300]:
+                self.process_store.append(row)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        return True
+
+    def end_process(self, _button):
+        model, tree_iter = self.process_tree.get_selection().get_selected()
+        if tree_iter is None:
+            return
+        pid = model[tree_iter][0]
+        try:
+            subprocess.run(["pkexec", "kill", "-TERM", pid], check=False)
+        except OSError:
+            pass
+
+    def make_startup(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box.set_border_width(10)
+        label = Gtk.Label(label="Автозапуск з ~/.config/werkos/startup-apps.conf")
+        label.set_xalign(0)
+        box.pack_start(label, False, False, 0)
+        store = Gtk.ListStore(str)
+        path = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "werkos" / "startup-apps.conf"
+        if path.exists():
+            for line in path.read_text(encoding="utf-8").splitlines():
+                if line.strip():
+                    store.append((line.strip(),))
+        tree = Gtk.TreeView(model=store)
+        tree.append_column(Gtk.TreeViewColumn("Команда", Gtk.CellRendererText(), text=0))
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_vexpand(True)
+        scroll.add(tree)
+        box.pack_start(scroll, True, True, 0)
+        return box
+
+    def make_services(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box.set_border_width(10)
+        store = Gtk.ListStore(str, str)
+        tree = Gtk.TreeView(model=store)
+        tree.append_column(Gtk.TreeViewColumn("Служба", Gtk.CellRendererText(), text=0))
+        tree.append_column(Gtk.TreeViewColumn("Стан", Gtk.CellRendererText(), text=1))
+        services = sorted(path.name for path in Path("/var/service").iterdir() if path.is_symlink()) if Path("/var/service").exists() else []
+        for name in services:
+            state = "Працює"
+            down = Path("/var/service", name, "down")
+            if down.exists():
+                state = "Зупинено"
+            store.append((name, state))
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_vexpand(True)
+        scroll.add(tree)
+        box.pack_start(scroll, True, True, 0)
+        return box
+
+
+window = TaskManager()
+window.connect("destroy", Gtk.main_quit)
+window.show_all()
+Gtk.main()

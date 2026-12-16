@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Search
+Name[uk]=Пошук
+Comment=Search applications and files
+Comment[uk]=Пошук програм і файлів
+Exec=werkos-search
+Icon=system-search
+Terminal=false
+Categories=Utility;
+StartupNotify=true

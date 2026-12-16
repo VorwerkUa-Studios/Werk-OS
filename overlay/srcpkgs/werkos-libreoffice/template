@@ -1,0 +1,68 @@
+# WerkOS defaults for a compact Microsoft Office-style LibreOffice interface
+pkgname=werkos-libreoffice
+version=1.0
+revision=1
+short_desc="WerkOS LibreOffice Tabbed Compact defaults"
+maintainer="VorwerkUa-Studios <vorwerkua@ukr.net>"
+license="MIT"
+homepage="https://github.com/VorwerkUa-Studios/WerkOS"
+depends="libreoffice"
+
+do_install() {
+	vmkdir usr/bin
+	cat > "${DESTDIR}/usr/bin/werkos-libreoffice-setup" <<'EOF'
+#!/bin/sh
+set -eu
+
+marker="${HOME}/.config/libreoffice/.werkos-tabbed-compact-v1"
+profile="${HOME}/.config/libreoffice/4/user"
+registry="${profile}/registrymodifications.xcu"
+
+[ -f "${marker}" ] && exit 0
+mkdir -p "${profile}"
+
+cat > "${workdir:-/tmp}/werkos-libreoffice-item.xml" <<'XCUITEM'
+  <item oor:path="/org.openoffice.Office.UI/ToolbarMode">
+    <prop oor:name="Active" oor:op="fuse"><value>TabbedCompact</value></prop>
+  </item>
+  <item oor:path="/org.openoffice.Office.Common/Misc">
+    <prop oor:name="SymbolStyle" oor:op="fuse"><value>colibre</value></prop>
+  </item>
+XCUITEM
+
+if [ -f "${registry}" ] && grep -q '</oor:items>' "${registry}"; then
+	cp -a "${registry}" "${registry}.werkos-backup"
+	sed '/<\/oor:items>/e cat "${workdir:-/tmp}/werkos-libreoffice-item.xml"' "${registry}" > "${registry}.new"
+	mv "${registry}.new" "${registry}"
+else
+	cat > "${registry}" <<'XCU'
+<?xml version="1.0" encoding="UTF-8"?>
+<oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <item oor:path="/org.openoffice.Office.UI/ToolbarMode">
+    <prop oor:name="Active" oor:op="fuse"><value>TabbedCompact</value></prop>
+  </item>
+  <item oor:path="/org.openoffice.Office.Common/Misc">
+    <prop oor:name="SymbolStyle" oor:op="fuse"><value>colibre</value></prop>
+  </item>
+</oor:items>
+XCU
+fi
+
+mkdir -p "${HOME}/.config/libreoffice"
+touch "${marker}"
+EOF
+	chmod 755 "${DESTDIR}/usr/bin/werkos-libreoffice-setup"
+
+	vmkdir etc/skel/.config/libreoffice/4/user
+	cat > "${DESTDIR}/etc/skel/.config/libreoffice/4/user/registrymodifications.xcu" <<'XCU'
+<?xml version="1.0" encoding="UTF-8"?>
+<oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <item oor:path="/org.openoffice.Office.UI/ToolbarMode">
+    <prop oor:name="Active" oor:op="fuse"><value>TabbedCompact</value></prop>
+  </item>
+  <item oor:path="/org.openoffice.Office.Common/Misc">
+    <prop oor:name="SymbolStyle" oor:op="fuse"><value>colibre</value></prop>
+  </item>
+</oor:items>
+XCU
+}

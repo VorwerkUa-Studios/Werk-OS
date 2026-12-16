@@ -1,0 +1,234 @@
+#!/usr/bin/python3
+import json
+import shutil
+import subprocess
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import GLib, Gtk
+
+
+def run_command(command, timeout=8):
+    executable = shutil.which(command[0])
+    if not executable:
+        return ""
+    try:
+        result = subprocess.run(
+            [executable, *command[1:]],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+        return (result.stdout or result.stderr).strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def devices_json():
+    if not shutil.which("lsblk"):
+        return {"blockdevices": []}
+    text = run_command(
+        ["lsblk", "-J", "-o", "NAME,TYPE,SIZE,MODEL,SERIAL,FSTYPE,MOUNTPOINTS,RO,HOTPLUG,TRAN"]
+    )
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return {"blockdevices": []}
+
+
+class DevicesWindow(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="WerkOS Devices")
+        self.set_default_size(880, 620)
+        self.set_border_width(12)
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        toolbar = Gtk.Box(spacing=6)
+        refresh = Gtk.Button(label="Оновити пристрої")
+        refresh.connect("clicked", lambda _button: self.refresh())
+        toolbar.pack_start(refresh, False, False, 0)
+        root.pack_start(toolbar, False, False, 0)
+
+        paned = Gtk.Paned()
+        self.store = Gtk.TreeStore(str, str, str, str)
+        self.tree = Gtk.TreeView(model=self.store)
+        self.tree.append_column(Gtk.TreeViewColumn("Пристрій", Gtk.CellRendererText(), text=0))
+        self.tree.append_column(Gtk.TreeViewColumn("Тип", Gtk.CellRendererText(), text=1))
+        self.tree.set_headers_visible(True)
+        self.tree.connect("button-press-event", self.on_tree_button)
+        left = Gtk.ScrolledWindow()
+        left.set_min_content_width(280)
+        left.add(self.tree)
+        paned.pack1(left, resize=False, shrink=False)
+
+        self.details = Gtk.TextView()
+        self.details.set_editable(False)
+        self.details.set_monospace(True)
+        right = Gtk.ScrolledWindow()
+        right.set_min_content_width(420)
+        right.add(self.details)
+        paned.pack2(right, resize=True, shrink=False)
+        root.pack_start(paned, True, True, 0)
+        self.add(root)
+        self.selected_device = None
+        self.selected_name = None
+        self.tree.get_selection().connect("changed", self.on_selection)
+        self.refresh()
+
+    def block_rows(self, devices):
+        for device in devices:
+            name = device.get("name", "")
+            model = device.get("model") or name
+            kind = "Знімний диск" if device.get("hotplug") else "Накопичувач"
+            if device.get("type") == "part":
+                kind = "Розділ"
+            details = "\n".join(
+                f"{key}: {value}"
+                for key, value in (
+                    ("Назва", name),
+                    ("Модель", model),
+                    ("Тип", kind),
+                    ("Розмір", device.get("size") or "Невідомо"),
+                    ("Файлова система", device.get("fstype") or "Немає"),
+                    ("Точка монтування", ", ".join(device.get("mountpoints") or []) or "Не змонтовано"),
+                    ("Серіальний номер", device.get("serial") or "Невідомо"),
+                    ("Інтерфейс", device.get("tran") or "Невідомо"),
+                )
+            )
+            yield (model or name, kind, f"/dev/{name}", details)
+
+    def refresh(self):
+        self.store.clear()
+
+        categories = (
+            ("Відеокарти та графічні контролери", "graphics", ["lspci", "-nn", "-k"]),
+            ("USB-пристрої", "usb", ["lsusb"]),
+            ("Мережеві пристрої", "network", ["lspci", "-nn"]),
+            ("Диски та накопичувачі", "disk", ["lsblk", "-J"]),
+            ("Аудіопристрої", "audio", ["lspci", "-nn", "-k"]),
+            ("PCI-пристрої", "pci", ["lspci", "-nn", "-k"]),
+        )
+        pci = run_command(["lspci", "-nn", "-k"])
+        usb = run_command(["lsusb"])
+
+        for title, kind, _command in categories:
+            parent = self.store.append(None, (title, kind, "", ""))
+            if kind == "graphics":
+                lines = [line for line in pci.splitlines() if "VGA" in line or "3D" in line or "Display" in line]
+                for line in lines:
+                    self.store.append(parent, (line, "Відеокарта", "", line))
+            elif kind == "usb":
+                for line in usb.splitlines():
+                    self.store.append(parent, (line, "USB-пристрій", "", line))
+            elif kind == "network":
+                lines = [line for line in pci.splitlines() if "Ethernet" in line or "Network" in line or "Wireless" in line]
+                for line in lines:
+                    self.store.append(parent, (line, "Мережа", "", line))
+            elif kind == "disk":
+                data = devices_json()
+                for device in data.get("blockdevices", []):
+                    name, kind_name, path, details = next(self.block_rows([device]))
+                    row = self.store.append(parent, (name, kind_name, path, details))
+                    for child in device.get("children", []) or []:
+                        child_name, child_kind, child_path, child_details = next(self.block_rows([child]))
+                        self.store.append(row, (child_name, child_kind, child_path, child_details))
+            elif kind == "audio":
+                lines = [line for line in pci.splitlines() if "Audio" in line or "Audio device" in line]
+                for line in lines:
+                    self.store.append(parent, (line, "Аудіопристрій", "", line))
+            elif kind == "pci":
+                for line in pci.splitlines():
+                    self.store.append(parent, (line, "PCI-пристрій", "", line))
+
+        self.tree.expand_all()
+
+    def on_selection(self, selection):
+        model, tree_iter = selection.get_selected()
+        if tree_iter is None:
+            return
+        name = model[tree_iter][0]
+        kind = model[tree_iter][1]
+        path = model[tree_iter][2]
+        details = model[tree_iter][3]
+        self.selected_name = name
+        self.selected_device = path
+        if details:
+            text = details
+        else:
+            text = f"Назва: {name}\nТип: {kind}\n"
+            if kind == "USB-пристрій":
+                text += "\nUSB-пристрій має реальний вузол /dev через udev; деталі доступні через lsusb та /sys."
+        self.details.get_buffer().set_text(text)
+
+    def on_tree_button(self, tree, event):
+        if event.button != 3:
+            return False
+        result = tree.get_path_at_pos(int(event.x), int(event.y))
+        if result is None:
+            return False
+        path, _column, _x, _y = result
+        tree.get_selection().select_path(path)
+        menu = Gtk.Menu()
+        for title, callback in (
+            ("Властивості", self.action_properties),
+            ("Оновити драйвери", self.action_update_drivers),
+            ("Перевірити пристрій", self.action_rescan),
+            ("Безпечне від’єднання", self.action_eject),
+        ):
+            item = Gtk.MenuItem(label=title)
+            item.connect("activate", callback)
+            menu.append(item)
+        menu.show_all()
+        menu.popup_at_pointer(event)
+        return True
+
+    def action_properties(self, _item):
+        text = self.details.get_buffer().get_text(
+            self.details.get_buffer().get_start_iter(),
+            self.details.get_buffer().get_end_iter(),
+            False,
+        )
+        dialog = Gtk.MessageDialog(
+            transient_for=self,
+            flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.INFO,
+            buttons=Gtk.ButtonsType.CLOSE,
+            text=self.selected_name or "Властивості пристрою",
+        )
+        dialog.format_secondary_text(text)
+        dialog.run()
+        dialog.destroy()
+
+    def action_update_drivers(self, _item):
+        if not shutil.which("pkexec") or not shutil.which("xbps-install"):
+            return
+        subprocess.Popen(
+            ["foot", "-e", "pkexec", "xbps-install", "-Syu"],
+            start_new_session=True,
+        )
+
+    def action_rescan(self, _item):
+        if shutil.which("udevadm"):
+            subprocess.run(
+                ["udevadm", "trigger", "--action=change"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=8,
+                check=False,
+            )
+        GLib.timeout_add(300, self.refresh)
+
+    def action_eject(self, _item):
+        device = self.selected_device
+        if not device or not device.startswith("/dev/"):
+            return
+        if shutil.which("udisksctl"):
+            subprocess.Popen(["udisksctl", "unmount", "-b", device], start_new_session=True)
+            subprocess.Popen(["udisksctl", "power-off", "-b", device], start_new_session=True)
+
+
+window = DevicesWindow()
+window.connect("destroy", Gtk.main_quit)
+window.show_all()
+Gtk.main()

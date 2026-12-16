@@ -8,6 +8,8 @@ dunst >/dev/null 2>&1 &
 werkos-clipboard watch >/dev/null 2>&1 &
 werkos-conky >/dev/null 2>&1 &
 werkos-startup &
+werkos-photogimp-apply >/dev/null 2>&1 &
+werkos-libreoffice-setup >/dev/null 2>&1 &
 werkos-keyboard apply >/dev/null 2>&1 &
 werkos-idle >/dev/null 2>&1 &
 

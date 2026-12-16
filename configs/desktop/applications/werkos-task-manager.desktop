@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=WerkOS Task Manager
+Name[uk]=Диспетчер завдань WerkOS
+Comment=Processes, resources, startup apps, and runit services
+Comment[uk]=Процеси, ресурси, автозапуск і служби runit
+Exec=werkos-task-manager
+Icon=utilities-system-monitor
+Terminal=false
+Categories=System;Monitor;
+StartupNotify=true

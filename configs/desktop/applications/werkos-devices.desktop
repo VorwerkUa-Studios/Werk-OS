@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=WerkOS Devices
+Name[uk]=Диспетчер пристроїв WerkOS
+Comment=Windows-like hardware overview, properties, refresh, eject, and driver updates
+Comment[uk]=Перегляд апаратури, властивості, оновлення, від’єднання й оновлення драйверів
+Exec=werkos-devices
+Icon=computer
+Terminal=false
+Categories=System;HardwareSettings;
+StartupNotify=true

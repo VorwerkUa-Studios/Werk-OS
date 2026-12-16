@@ -3,7 +3,7 @@
   "position": "bottom",
   "height": 42,
   "spacing": 4,
-  "modules-left": ["custom/start", "custom/pin-term", "custom/pin-files", "wlr/taskbar"],
+  "modules-left": ["custom/start", "custom/search", "custom/pin-term", "custom/pin-files", "wlr/taskbar"],
   "modules-right": ["tray", "bluetooth", "pulseaudio", "network", "battery", "clock"],
 
   "custom/start": {
@@ -12,6 +12,12 @@
     "tooltip-format": "WerkOS Пуск (Super + Space)",
     "on-click": "pkill fuzzel || fuzzel",
     "on-click-right": "werkos-panel-manager"
+  },
+  "custom/search": {
+    "format": "⌕",
+    "tooltip": true,
+    "tooltip-format": "Пошук програм і файлів",
+    "on-click": "werkos-search"
   },
   "custom/pin-term": {
     "format": ">_",

@@ -8,6 +8,53 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReleaseConfigurationTests(unittest.TestCase):
+    def test_devices_manager_has_windows_actions(self):
+        devices = (ROOT / "configs" / "bin" / "werkos-devices").read_text(encoding="utf-8")
+        template = (ROOT / "overlay" / "srcpkgs" / "werkos-control" / "template").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("Властивості", devices)
+        self.assertIn("Оновити драйвери", devices)
+        self.assertIn("Безпечне від’єднання", devices)
+        self.assertIn("udevadm", devices)
+        self.assertIn("udisksctl", devices)
+        self.assertIn("Відеокарти та графічні контролери", devices)
+        self.assertIn("Мережеві пристрої", devices)
+        self.assertIn("Аудіопристрої", devices)
+        self.assertIn("pciutils", template)
+        self.assertIn("usbutils", template)
+        self.assertIn("udisks2", template)
+    def test_admin_utilities_are_integrated(self):
+        control = (ROOT / "configs" / "bin" / "werkos-control").read_text(encoding="utf-8")
+        template = (ROOT / "overlay" / "srcpkgs" / "werkos-control" / "template").read_text(
+            encoding="utf-8"
+        )
+        waybar = (ROOT / "configs" / "desktop" / "waybar" / "config.jsonc").read_text(
+            encoding="utf-8"
+        )
+        panel = (ROOT / "configs" / "bin" / "werkos-panel-manager").read_text(
+            encoding="utf-8"
+        )
+        self.assertNotIn('Gtk.Label(label="Навантаження")', control)
+        for name in ("werkos-task-manager", "werkos-devices", "werkos-search"):
+            self.assertIn(name, template)
+        self.assertIn("custom/search", waybar)
+        self.assertIn("custom/search", panel)
+    def test_photogimp_is_packaged_and_applied_at_desktop_start(self):
+        template = (ROOT / "overlay" / "srcpkgs" / "werkos-photogimp" / "template").read_text(
+            encoding="utf-8"
+        )
+        labwc = (ROOT / "configs" / "desktop" / "labwc" / "autostart").read_text(
+            encoding="utf-8"
+        )
+        openbox = (ROOT / "configs" / "desktop" / "openbox" / "autostart").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("PhotoGIMP-linux.zip", template)
+        self.assertIn("werkos-photogimp-apply", template)
+        self.assertIn("PhotoGIMP-backup-", template)
+        self.assertIn("werkos-photogimp-apply", labwc)
+        self.assertIn("werkos-photogimp-apply", openbox)
     def test_waybar_panel_manager_supports_drag_and_hidden_modules(self):
         manager = (ROOT / "configs" / "bin" / "werkos-panel-manager").read_text(encoding="utf-8")
         template = (ROOT / "overlay" / "srcpkgs" / "werkos-control" / "template").read_text(
@@ -467,10 +514,16 @@ class ReleaseConfigurationTests(unittest.TestCase):
 
     def test_control_center_has_hardware_monitor_and_lighting(self):
         control = (ROOT / "configs" / "bin" / "werkos-control").read_text(encoding="utf-8")
+        task_manager = (ROOT / "configs" / "bin" / "werkos-task-manager").read_text(
+            encoding="utf-8"
+        )
         base = (ROOT / "overlay" / "srcpkgs" / "werkos-base" / "template").read_text(
             encoding="utf-8"
         )
-        self.assertIn('Gtk.Label(label="Навантаження")', control)
+        self.assertNotIn('Gtk.Label(label="Навантаження")', control)
+        self.assertIn("WerkOS Task Manager", task_manager)
+        self.assertIn("/proc/meminfo", task_manager)
+        self.assertIn("nvidia-smi", task_manager)
         self.assertIn('Gtk.Label(label="Підсвітка")', control)
         self.assertIn("nvidia-smi", control)
         self.assertIn("/sys/class/hwmon", control)

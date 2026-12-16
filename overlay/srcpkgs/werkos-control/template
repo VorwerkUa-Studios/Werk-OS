@@ -12,6 +12,10 @@ depends="
  python3-gobject
  polkit
  foot
+ pciutils
+ usbutils
+ udisks2
+ util-linux
 "
 
 do_install() {
@@ -19,7 +23,13 @@ do_install() {
 	vbin "${FILESDIR}/werkos-control-session"
 	vbin "${FILESDIR}/werkos-install-gui"
 	vbin "${FILESDIR}/werkos-panel-manager"
+	vbin "${FILESDIR}/werkos-task-manager"
+	vbin "${FILESDIR}/werkos-devices"
+	vbin "${FILESDIR}/werkos-search"
 	vinstall "${FILESDIR}/werkos-control-system" 755 usr/libexec
 	vinstall "${FILESDIR}/werkos-control.desktop" 644 usr/share/applications
 	vinstall "${FILESDIR}/werkos-installer.desktop" 644 usr/share/applications
+	vinstall "${FILESDIR}/werkos-task-manager.desktop" 644 usr/share/applications
+	vinstall "${FILESDIR}/werkos-devices.desktop" 644 usr/share/applications
+	vinstall "${FILESDIR}/werkos-search.desktop" 644 usr/share/applications
 }

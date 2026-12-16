@@ -32,6 +32,8 @@ class SoftwareCatalogTests(unittest.TestCase):
                 "steam",
                 "discord",
                 "telegram-desktop",
+                "com.github.dail8859.NotepadNext",
+                "xarchiver",
             }.issubset(app_ids)
         )
         wine = next(app for app in apps if app["id"] == "wine")
@@ -46,6 +48,22 @@ class SoftwareCatalogTests(unittest.TestCase):
         vscode = next(app for app in apps if app["id"] == "vscode")
         self.assertEqual(vscode["source"], "xbps")
         self.assertEqual(vscode["packages"], ["vscode"])
+        gimp = next(app for app in apps if app["id"] == "gimp")
+        self.assertEqual(gimp["packages"], ["gimp", "werkos-photogimp"])
+        notepadnext = next(
+            app
+            for app in apps
+            if app["id"] == "com.github.dail8859.NotepadNext"
+        )
+        self.assertEqual(notepadnext["source"], "flatpak")
+        xarchiver = next(app for app in apps if app["id"] == "xarchiver")
+        self.assertEqual(xarchiver["source"], "xbps")
+        self.assertEqual(xarchiver["packages"], ["xarchiver"])
+        libreoffice = next(app for app in apps if app["id"] == "libreoffice")
+        self.assertEqual(
+            libreoffice["packages"],
+            ["libreoffice", "werkos-libreoffice"],
+        )
 
     def test_catalog_rejects_shell_metacharacters_and_unknown_sources(self):
         catalog = json.loads(
@@ -115,8 +133,15 @@ class SoftwareCatalogTests(unittest.TestCase):
             "discord": ["discord"],
             "telegram-desktop": ["telegram-desktop"],
             "vlc": ["vlc"],
-            "gimp": ["gimp"],
-            "libreoffice": ["libreoffice"],
+            "xarchiver": ["xarchiver"],
+            "gnome-disks": ["gnome-disks"],
+            "baobab": ["baobab"],
+            "gnome-calculator": ["gnome-calculator"],
+            "gnome-logs": ["gnome-logs"],
+            "system-config-printer": ["system-config-printer"],
+            "gimp": ["gimp", "werkos-photogimp"],
+            "photocraft": ["photocraft"],
+            "libreoffice": ["libreoffice", "werkos-libreoffice"],
             "nvbroadcast": ["nvbroadcast", "v4l2loopback", "dkms"],
             "nvidia": ["nvidia"],
         }

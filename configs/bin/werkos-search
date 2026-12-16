@@ -1,0 +1,91 @@
+#!/usr/bin/python3
+import os
+import shlex
+import subprocess
+from pathlib import Path
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk
+
+
+window = Gtk.Window(title="Пошук")
+window.set_default_size(620, 460)
+window.set_border_width(12)
+box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+entry = Gtk.SearchEntry()
+entry.set_placeholder_text("Назва програми або файл у домашній папці")
+box.pack_start(entry, False, False, 0)
+store = Gtk.ListStore(str, str)
+tree = Gtk.TreeView(model=store)
+tree.append_column(Gtk.TreeViewColumn("Результат", Gtk.CellRendererText(), text=0))
+tree.append_column(Gtk.TreeViewColumn("Шлях", Gtk.CellRendererText(), text=1))
+scroll = Gtk.ScrolledWindow()
+scroll.set_vexpand(True)
+scroll.add(tree)
+box.pack_start(scroll, True, True, 0)
+window.add(box)
+
+
+def desktop_apps():
+    apps = {}
+    for directory in (Path("/usr/share/applications"), Path.home() / ".local/share/applications"):
+        if not directory.exists():
+            continue
+        for desktop in directory.glob("*.desktop"):
+            try:
+                lines = desktop.read_text(encoding="utf-8", errors="replace").splitlines()
+                values = dict(line.split("=", 1) for line in lines if "=" in line)
+                name = values.get("Name")
+                exec_line = values.get("Exec")
+                if name and exec_line:
+                    apps[name] = exec_line
+            except OSError:
+                pass
+    return apps
+
+
+def search(_entry):
+    query = entry.get_text().strip().lower()
+    store.clear()
+    if len(query) < 2:
+        return
+    apps = desktop_apps()
+    for name, command in sorted(apps.items(), key=lambda item: item[0].lower()):
+        if query in name.lower():
+            store.append((name, command))
+    home = Path.home()
+    try:
+        for path in home.rglob("*"):
+            if len(store) >= 200:
+                break
+            if query in path.name.lower() and path.is_file():
+                store.append((path.name, str(path)))
+    except (OSError, PermissionError):
+        pass
+
+
+entry.connect("changed", search)
+
+
+def activate(_tree, path, _column):
+    name = store[path][0]
+    target = store[path][1]
+    if target.startswith("/"):
+        subprocess.Popen(["xdg-open", target], start_new_session=True)
+        return
+    try:
+        command = shlex.split(target)
+        command = [item for item in command if item not in ("%f", "%F", "%u", "%U")]
+        if command:
+            subprocess.Popen(command, start_new_session=True)
+            window.destroy()
+    except (OSError, ValueError):
+        pass
+
+
+tree.connect("row-activated", activate)
+window.connect("destroy", Gtk.main_quit)
+window.show_all()
+Gtk.main()
