@@ -26,6 +26,11 @@ class ReleaseConfigurationTests(unittest.TestCase):
         self.assertIn("qt6-qt5compat", template)
         self.assertIn("git", template)
         self.assertIn(
+            "sed -i '/^set(LINUXDEPLOY /,/^list(APPEND APPIMAGE_ENV_VARS QMAKE=/d' "
+            "cmake/PackagingLinux.cmake",
+            template,
+        )
+        self.assertIn(
             "sed -i '/^add_custom_target(download_linuxdeploy$/,/^)/d; "
             "/^add_custom_target(appimage$/,/^)/d' cmake/PackagingLinux.cmake",
             template,

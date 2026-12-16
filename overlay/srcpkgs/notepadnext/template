@@ -31,5 +31,6 @@ build_style=cmake
 configure_args="-DAPP_DISTRIBUTION=VoidLinux -DBUILD_TESTING=OFF"
 
 post_extract() {
+	sed -i '/^set(LINUXDEPLOY /,/^list(APPEND APPIMAGE_ENV_VARS QMAKE=/d' cmake/PackagingLinux.cmake
 	sed -i '/^add_custom_target(download_linuxdeploy$/,/^)/d; /^add_custom_target(appimage$/,/^)/d' cmake/PackagingLinux.cmake
 }
