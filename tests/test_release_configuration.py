@@ -21,6 +21,7 @@ class ReleaseConfigurationTests(unittest.TestCase):
         self.assertEqual(entry["packages"], ["notepadnext"])
         self.assertIn("1ea6bf01862b545d58a6400369e0815d80bed07c11931d804985d1bd49f11249", template)
         self.assertIn("qt6-base-devel", template)
+        self.assertIn("qt6-base-private-devel", template)
         self.assertIn("qt6-qt5compat-devel", template)
         self.assertIn("qt6-qt5compat", template)
         self.assertIn("git", template)

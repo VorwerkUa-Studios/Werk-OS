@@ -18,6 +18,7 @@ hostmakedepends="
 "
 makedepends="
  qt6-base-devel
+ qt6-base-private-devel
  qt6-tools-devel
  qt6-qt5compat-devel
 "
