@@ -44,6 +44,14 @@ do_install() {
 	cat > "${DESTDIR}/usr/bin/nvbroadcast" <<'EOF'
 #!/bin/sh
 export PYTHONNOUSERSITE=1
+if [ ! -x /opt/nvbroadcast/.venv/bin/python ]; then
+	if command -v python3 >/dev/null 2>&1; then
+		python3 /opt/nvbroadcast/scripts/setup_linux_native_runtime.py /opt/nvbroadcast || exit 1
+	else
+		echo "NV Broadcast: python3 is not installed." >&2
+		exit 1
+	fi
+fi
 exec /opt/nvbroadcast/.venv/bin/python -m nvbroadcast "$@"
 EOF
 	chmod 755 "${DESTDIR}/usr/bin/nvbroadcast"
@@ -69,30 +77,12 @@ EOF
 	vinstall "${FILESDIR}/NOTICE" 755 usr/share/doc/nvbroadcast NOTICE
 	vinstall "${FILESDIR}/CONTRIBUTORS.md" 755 usr/share/doc/nvbroadcast CONTRIBUTORS.md
 	vinstall "${FILESDIR}/WERKOS_FORK.md" 755 usr/share/doc/nvbroadcast WERKOS_FORK.md
-}
 
-post_install() {
-	mkdir -p /etc/modprobe.d /etc/modules-load.d
-	cat > /etc/modprobe.d/nvbroadcast-v4l2loopback.conf <<'EOF'
+	vmkdir etc/modprobe.d etc/modules-load.d
+	cat > "${DESTDIR}/etc/modprobe.d/nvbroadcast-v4l2loopback.conf" <<'EOF'
 options v4l2loopback devices=1 video_nr=10 card_label="NVbroadcast" exclusive_caps=1 max_buffers=4
 EOF
-	cat > /etc/modules-load.d/nvbroadcast-v4l2loopback.conf <<'EOF'
+	cat > "${DESTDIR}/etc/modules-load.d/nvbroadcast-v4l2loopback.conf" <<'EOF'
 v4l2loopback
 EOF
-	modprobe v4l2loopback devices=1 video_nr=10 card_label="NVbroadcast" exclusive_caps=1 max_buffers=4 2>/dev/null || true
-
-	if [ -f /opt/nvbroadcast/scripts/setup_linux_native_runtime.py ]; then
-		python3 /opt/nvbroadcast/scripts/setup_linux_native_runtime.py /opt/nvbroadcast
-	else
-		python3 -m venv --system-site-packages /opt/nvbroadcast/.venv
-		PYTHONNOUSERSITE=1 /opt/nvbroadcast/.venv/bin/python \
-			-m pip install --upgrade pip setuptools wheel certifi
-		PYTHONNOUSERSITE=1 /opt/nvbroadcast/.venv/bin/python \
-			/opt/nvbroadcast/scripts/install_runtime_variant.py \
-			--project /opt/nvbroadcast --variant auto \
-			--meeting-backends faster
-	fi
-
-	update-desktop-database /usr/share/applications 2>/dev/null || true
-	gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true
 }

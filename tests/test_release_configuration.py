@@ -460,6 +460,9 @@ class ReleaseConfigurationTests(unittest.TestCase):
         self.assertIn('"nvbroadcast"', build)
         self.assertIn("v4l2loopback", template)
         self.assertIn("etc/xdg/autostart", template)
+        self.assertIn(".venv/bin/python", template)
+        self.assertIn("setup_linux_native_runtime.py", template)
+        self.assertNotIn("post_install()", template)
         self.assertEqual(app["source"], "xbps")
 
     def test_control_center_has_hardware_monitor_and_lighting(self):
