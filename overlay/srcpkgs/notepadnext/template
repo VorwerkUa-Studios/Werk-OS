@@ -1,0 +1,31 @@
+# WerkOS native package for Notepad Next
+pkgname=notepadnext
+version=0.15
+revision=1
+short_desc="Cross-platform Notepad++ reimplementation"
+maintainer="VorwerkUa-Studios <vorwerkua@ukr.net>"
+license="GPL-3.0-or-later"
+homepage="https://github.com/dail8859/NotepadNext"
+distfiles="https://github.com/dail8859/NotepadNext/archive/refs/tags/v${version}.tar.gz"
+checksum=1ea6bf01862b545d58a6400369e0815d80bed07c11931d804985d1bd49f11249
+
+hostmakedepends="
+ cmake
+ ninja
+ pkg-config
+ qt6-tools
+"
+makedepends="
+ qt6-base-devel
+ qt6-tools-devel
+"
+depends="
+ qt6-base
+ qt6-wayland
+"
+build_style=cmake
+configure_args="-DAPP_DISTRIBUTION=VoidLinux -DBUILD_TESTING=OFF"
+
+post_extract() {
+	sed -i '/download_linuxdeploy/d' cmake/PackagingLinux.cmake
+}

@@ -8,6 +8,20 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReleaseConfigurationTests(unittest.TestCase):
+    def test_notepadnext_uses_native_xbps_source_package(self):
+        template = (
+            ROOT / "overlay" / "srcpkgs" / "notepadnext" / "template"
+        ).read_text(encoding="utf-8")
+        catalog = json.loads(
+            (ROOT / "configs" / "software" / "apps.json").read_text(encoding="utf-8")
+        )
+        entry = next(app for app in catalog["apps"] if app["id"] == "notepadnext")
+        overlay = (ROOT / "iso" / "build-overlay.sh").read_text(encoding="utf-8")
+        self.assertEqual(entry["source"], "xbps")
+        self.assertEqual(entry["packages"], ["notepadnext"])
+        self.assertIn("1ea6bf01862b545d58a6400369e0815d80bed07c11931d804985d1bd49f11249", template)
+        self.assertIn("qt6-base-devel", template)
+        self.assertIn('"notepadnext"', overlay)
     def test_devices_manager_has_windows_actions(self):
         devices = (ROOT / "configs" / "bin" / "werkos-devices").read_text(encoding="utf-8")
         template = (ROOT / "overlay" / "srcpkgs" / "werkos-control" / "template").read_text(

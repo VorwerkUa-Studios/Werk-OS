@@ -32,7 +32,7 @@ class SoftwareCatalogTests(unittest.TestCase):
                 "steam",
                 "discord",
                 "telegram-desktop",
-                "com.github.dail8859.NotepadNext",
+                "notepadnext",
                 "xarchiver",
             }.issubset(app_ids)
         )
@@ -53,9 +53,10 @@ class SoftwareCatalogTests(unittest.TestCase):
         notepadnext = next(
             app
             for app in apps
-            if app["id"] == "com.github.dail8859.NotepadNext"
+            if app["id"] == "notepadnext"
         )
-        self.assertEqual(notepadnext["source"], "flatpak")
+        self.assertEqual(notepadnext["source"], "xbps")
+        self.assertEqual(notepadnext["packages"], ["notepadnext"])
         xarchiver = next(app for app in apps if app["id"] == "xarchiver")
         self.assertEqual(xarchiver["source"], "xbps")
         self.assertEqual(xarchiver["packages"], ["xarchiver"])
@@ -134,6 +135,7 @@ class SoftwareCatalogTests(unittest.TestCase):
             "telegram-desktop": ["telegram-desktop"],
             "vlc": ["vlc"],
             "xarchiver": ["xarchiver"],
+            "notepadnext": ["notepadnext"],
             "gnome-disks": ["gnome-disks"],
             "baobab": ["baobab"],
             "gnome-calculator": ["gnome-calculator"],

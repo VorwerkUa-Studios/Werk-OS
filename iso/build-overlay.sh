@@ -105,6 +105,7 @@ PACKAGES=(
 	"photocraft"
 	"werkos-photogimp"
 	"werkos-libreoffice"
+	"notepadnext"
 	"scx-scheds"
 	"werkos-gaming"
 )

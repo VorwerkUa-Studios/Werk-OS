@@ -67,9 +67,12 @@
       }
     },
     {
-      "id": "com.github.dail8859.NotepadNext",
-      "source": "flatpak",
+      "id": "notepadnext",
+      "source": "xbps",
       "publisher": "dail8859",
+      "packages": [
+        "notepadnext"
+      ],
       "featured": true,
       "name": {
         "en": "Notepad Next",
