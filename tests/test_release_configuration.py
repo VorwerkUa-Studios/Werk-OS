@@ -23,6 +23,7 @@ class ReleaseConfigurationTests(unittest.TestCase):
         self.assertIn("qt6-base-devel", template)
         self.assertIn("qt6-qt5compat-devel", template)
         self.assertIn("qt6-qt5compat", template)
+        self.assertIn("git", template)
         self.assertIn('"notepadnext"', overlay)
     def test_devices_manager_has_windows_actions(self):
         devices = (ROOT / "configs" / "bin" / "werkos-devices").read_text(encoding="utf-8")
