@@ -78,12 +78,12 @@ EOF
 	vinstall "${FILESDIR}/CONTRIBUTORS.md" 755 usr/share/doc/nvbroadcast CONTRIBUTORS.md
 	vinstall "${FILESDIR}/WERKOS_FORK.md" 755 usr/share/doc/nvbroadcast WERKOS_FORK.md
 
-	vmkdir etc/modprobe.d
-	vmkdir etc/modules-load.d
-	cat > "${DESTDIR}/etc/modprobe.d/nvbroadcast-v4l2loopback.conf" <<'EOF'
+	vmkdir usr/lib/modprobe.d
+	vmkdir usr/lib/modules-load.d
+	cat > "${DESTDIR}/usr/lib/modprobe.d/nvbroadcast-v4l2loopback.conf" <<'EOF'
 options v4l2loopback devices=1 video_nr=10 card_label="NVbroadcast" exclusive_caps=1 max_buffers=4
 EOF
-	cat > "${DESTDIR}/etc/modules-load.d/nvbroadcast-v4l2loopback.conf" <<'EOF'
+	cat > "${DESTDIR}/usr/lib/modules-load.d/nvbroadcast-v4l2loopback.conf" <<'EOF'
 v4l2loopback
 EOF
 }
