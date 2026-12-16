@@ -1,0 +1,79 @@
+name: Publish Signed WerkOS XBPS Repository
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Build run ID containing the werkos-packages artifact"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: ghcr.io/void-linux/void-glibc-full@sha256:7e81d4d41eb8c5e98faf52cc600f4ccebb51681562898809d8ced34ec572fd5d
+    steps:
+      - name: Install publishing prerequisites
+        run: |
+          xbps-install -Sy git curl openssl
+
+      - name: Checkout WerkOS
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download built XBPS packages
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          name: werkos-packages
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: /tmp/werkos-packages
+
+      - name: Publish signed WerkOS XBPS repository
+        env:
+          WERKOS_REPO_RSA_PRIVATE_KEY: ${{ secrets.WERKOS_REPO_RSA_PRIVATE_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          if [ -z "${WERKOS_REPO_RSA_PRIVATE_KEY:-}" ]; then
+            echo "ERROR: WERKOS_REPO_RSA_PRIVATE_KEY is required."
+            exit 1
+          fi
+          umask 077
+          printf '%s\n' "${WERKOS_REPO_RSA_PRIVATE_KEY}" > /tmp/werkos-repo.pem
+
+          rm -rf /tmp/werkos-pages
+          mkdir -p /tmp/werkos-pages
+          git -C /tmp/werkos-pages init
+          git -C /tmp/werkos-pages remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/VorwerkUa-Studios/WerkOS.git"
+          if git -C /tmp/werkos-pages fetch --depth=1 origin gh-pages; then
+            git -C /tmp/werkos-pages checkout -B gh-pages FETCH_HEAD
+          else
+            git -C /tmp/werkos-pages checkout --orphan gh-pages
+          fi
+
+          rm -rf /tmp/werkos-repo-input /tmp/werkos-repo
+          mkdir -p /tmp/werkos-repo-input /tmp/werkos-repo
+          find /tmp/werkos-packages -type f -name '*.xbps' -exec cp -f {} /tmp/werkos-repo-input/ \;
+          if [ -d /tmp/werkos-pages/current/x86_64 ]; then
+            find /tmp/werkos-pages/current/x86_64 -type f -name '*.xbps' -exec cp -f {} /tmp/werkos-repo-input/ \;
+          fi
+
+          sh ./scripts/publish-xbps-repo.sh /tmp/werkos-repo.pem \
+            /tmp/werkos-repo-input /tmp/werkos-repo
+          cp -a /tmp/werkos-repo/. /tmp/werkos-pages/
+          cp /tmp/werkos-repo/current/x86_64/werkos-repo.pub /tmp/werkos-pages/werkos-repo.pub
+          cp /tmp/werkos-repo/current/x86_64/werkos-repo.pub.sha256 /tmp/werkos-pages/werkos-repo.pub.sha256
+
+          git -C /tmp/werkos-pages add -A
+          git -C /tmp/werkos-pages -c user.name="WerkOS CI" \
+            -c user.email="actions@github.com" \
+            commit -m "Publish signed WerkOS XBPS repository ${GITHUB_SHA:0:12}" || true
+          git -C /tmp/werkos-pages push origin gh-pages

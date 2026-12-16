@@ -119,7 +119,7 @@ jobs:
           if [ -d /tmp/werkos-pages/current/x86_64 ]; then
             cp -f /tmp/werkos-pages/current/x86_64/*.xbps /tmp/werkos-repo-input/ 2>/dev/null || true
           fi
-          ./scripts/publish-xbps-repo.sh /tmp/werkos-repo.pem \
+          sh ./scripts/publish-xbps-repo.sh /tmp/werkos-repo.pem \
             /tmp/werkos-repo-input /tmp/werkos-repo
           cp -a /tmp/werkos-repo/. /tmp/werkos-pages/
           cp /tmp/werkos-repo/current/x86_64/werkos-repo.pub /tmp/werkos-pages/werkos-repo.pub
