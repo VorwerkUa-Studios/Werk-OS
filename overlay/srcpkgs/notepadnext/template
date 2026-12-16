@@ -18,10 +18,12 @@ hostmakedepends="
 makedepends="
  qt6-base-devel
  qt6-tools-devel
+ qt6-qt5compat-devel
 "
 depends="
  qt6-base
  qt6-wayland
+ qt6-qt5compat
 "
 build_style=cmake
 configure_args="-DAPP_DISTRIBUTION=VoidLinux -DBUILD_TESTING=OFF"
