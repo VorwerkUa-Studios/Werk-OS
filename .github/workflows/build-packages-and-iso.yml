@@ -125,7 +125,8 @@ jobs:
           cp /tmp/werkos-repo/current/x86_64/werkos-repo.pub /tmp/werkos-pages/werkos-repo.pub
           cp /tmp/werkos-repo/current/x86_64/werkos-repo.pub.sha256 /tmp/werkos-pages/werkos-repo.pub.sha256
           git -C /tmp/werkos-pages add -A
+          GITHUB_SHORT_SHA="$(printf '%.12s' "${GITHUB_SHA}")"
           git -C /tmp/werkos-pages -c user.name="WerkOS CI" \
             -c user.email="actions@github.com" \
-            commit -m "Publish signed WerkOS XBPS repository ${GITHUB_SHA:0:12}" || true
+            commit -m "Publish signed WerkOS XBPS repository ${GITHUB_SHORT_SHA}" || true
           git -C /tmp/werkos-pages push origin gh-pages
