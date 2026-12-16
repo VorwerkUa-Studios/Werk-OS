@@ -13,7 +13,10 @@ export PATH="${TEST_DIR}/bin:${PATH}"
 
 cat > "${TEST_DIR}/bin/xbps-install" <<'STUB'
 #!/bin/sh
-[ "$*" = "-M -n -u" ] || exit 99
+case "$*" in
+	"-M -n -u -S -R "*) ;;
+	*) exit 99 ;;
+esac
 printf '%s\n' "demo-1 update x86_64 repo 1 1"
 STUB
 cat > "${TEST_DIR}/bin/notify-send" <<'STUB'

@@ -6,10 +6,13 @@ import threading
 
 from werkos_software import (
     AppEntry,
+    FLATSEAL_APP_ID,
     application_is_installed,
     installed_applications,
     install_application,
+    launch_flatseal,
     load_catalog,
+    remove_optional_applications,
 )
 
 
@@ -35,6 +38,17 @@ TEXT = {
         "flatpak": "Flatpak · Flathub",
         "xbps": "System package · XBPS",
         "empty": "No matching applications.",
+        "install_tab": "Install",
+        "remove_tab": "Remove",
+        "permissions_tab": "Permissions",
+        "remove_optional": "Remove optional applications",
+        "remove_optional_confirm": "Remove all user Flatpak apps and installed optional catalog packages?",
+        "remove_optional_warning": "WerkOS critical system packages are protected.",
+        "permissions_intro": "Manage sandbox permissions for Flatpak applications.",
+        "open_flatseal": "Open Flatseal",
+        "install_flatseal": "Install Flatseal",
+        "launch_failed": "Could not open Flatseal",
+        "no_optional": "No optional applications are installed.",
     },
     "uk": {
         "title": "Програми WerkOS",
@@ -57,6 +71,17 @@ TEXT = {
         "flatpak": "Flatpak · Flathub",
         "xbps": "Системний пакет · XBPS",
         "empty": "Програм за цим запитом не знайдено.",
+        "install_tab": "Встановити",
+        "remove_tab": "Видалити",
+        "permissions_tab": "Дозволи",
+        "remove_optional": "Видалити необов'язкові програми",
+        "remove_optional_confirm": "Видалити всі Flatpak-програми поточного користувача та необов'язкові пакети з каталогу?",
+        "remove_optional_warning": "Критичні системні пакети WerkOS захищені.",
+        "permissions_intro": "Керуйте дозволами sandbox-програм Flatpak.",
+        "open_flatseal": "Відкрити Flatseal",
+        "install_flatseal": "Встановити Flatseal",
+        "launch_failed": "Не вдалося відкриття Flatseal",
+        "no_optional": "Необов'язкових встановлених програм немає.",
     },
 }
 
@@ -112,6 +137,11 @@ def main():
             intro.set_line_wrap(True)
             root.pack_start(intro, False, False, 0)
 
+            notebook = Gtk.Notebook()
+            notebook.set_tab_pos(Gtk.PositionType.TOP)
+            root.pack_start(notebook, True, True, 0)
+
+            install_page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
             toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
             self.search = Gtk.SearchEntry()
             self.search.set_placeholder_text(text["search"])
@@ -122,18 +152,46 @@ def main():
             self.refresh_button = Gtk.Button(label=text["refresh"])
             self.refresh_button.connect("clicked", self.refresh)
             toolbar.pack_end(self.refresh_button, False, False, 0)
-            root.pack_start(toolbar, False, False, 0)
+            install_page.pack_start(toolbar, False, False, 0)
 
             scroll = Gtk.ScrolledWindow()
             scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
             self.app_list = Gtk.ListBox()
             self.app_list.set_selection_mode(Gtk.SelectionMode.NONE)
             scroll.add(self.app_list)
-            root.pack_start(scroll, True, True, 0)
+            install_page.pack_start(scroll, True, True, 0)
 
             self.status = Gtk.Label(label=text["checking"])
             self.status.set_xalign(0)
-            root.pack_start(self.status, False, False, 0)
+            install_page.pack_start(self.status, False, False, 0)
+            notebook.append_page(install_page, Gtk.Label(label=text["install_tab"]))
+
+            remove_page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+            remove_page.set_border_width(12)
+            remove_warning = Gtk.Label(label=text["remove_optional_warning"])
+            remove_warning.set_xalign(0)
+            remove_warning.set_line_wrap(True)
+            remove_page.pack_start(remove_warning, False, False, 0)
+            self.remove_optional_button = Gtk.Button(label=text["remove_optional"])
+            self.remove_optional_button.set_sensitive(False)
+            self.remove_optional_button.connect("clicked", self.remove_optional_clicked)
+            remove_page.pack_start(self.remove_optional_button, False, False, 0)
+            notebook.append_page(remove_page, Gtk.Label(label=text["remove_tab"]))
+
+            permissions_page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+            permissions_page.set_border_width(12)
+            permissions_intro = Gtk.Label(label=text["permissions_intro"])
+            permissions_intro.set_xalign(0)
+            permissions_intro.set_line_wrap(True)
+            permissions_page.pack_start(permissions_intro, False, False, 0)
+            self.flatseal_button = Gtk.Button(label=text["checking"])
+            self.flatseal_button.set_sensitive(False)
+            self.flatseal_button.connect("clicked", self.flatseal_clicked)
+            permissions_page.pack_start(self.flatseal_button, False, False, 0)
+            notebook.append_page(
+                permissions_page,
+                Gtk.Label(label=text["permissions_tab"]),
+            )
 
             for app in self.apps:
                 self.add_app_row(app)
@@ -227,6 +285,7 @@ def main():
                 self.installed = installed
                 self.status.set_text(self.text["ready"])
             self.update_buttons()
+            self.update_secondary_buttons()
             return GLib.SOURCE_REMOVE
 
         def install_clicked(self, _button, app: AppEntry):
@@ -274,6 +333,104 @@ def main():
                 else:
                     button.set_label(self.text["installed"] if is_installed else self.text["install"])
                 button.set_sensitive(self.states_known and not self.busy and not is_installed)
+
+        def update_secondary_buttons(self):
+            optional_xbps = any(
+                app["source"] == "xbps"
+                and application_is_installed(app, self.installed)
+                and app["id"] not in {"werkos-control", "werkos-software"}
+                for app in self.apps
+            )
+            optional_flatpak = bool(self.installed.get("flatpak", set()))
+            self.remove_optional_button.set_sensitive(
+                self.states_known
+                and not self.busy
+                and (optional_xbps or optional_flatpak)
+            )
+            flatseal_installed = FLATSEAL_APP_ID in self.installed.get("flatpak", set())
+            self.flatseal_button.set_label(
+                self.text["open_flatseal"]
+                if flatseal_installed
+                else self.text["install_flatseal"]
+            )
+            self.flatseal_button.set_sensitive(self.states_known and not self.busy)
+
+        def remove_optional_clicked(self, _button):
+            if self.busy or not self.states_known:
+                return
+            dialog = Gtk.MessageDialog(
+                transient_for=self,
+                modal=True,
+                message_type=Gtk.MessageType.WARNING,
+                buttons=Gtk.ButtonsType.OK_CANCEL,
+                text=self.text["remove_optional_confirm"],
+            )
+            dialog.format_secondary_text(self.text["remove_optional_warning"])
+            response = dialog.run()
+            dialog.destroy()
+            if response != Gtk.ResponseType.OK:
+                return
+            self.busy = True
+            self.status.set_text(self.text["remove_optional"])
+            self.update_buttons()
+            self.update_secondary_buttons()
+            threading.Thread(target=self.remove_optional_worker, daemon=True).start()
+
+        def remove_optional_worker(self):
+            try:
+                remove_optional_applications(self.apps, self.installed)
+            except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+                GLib.idle_add(self.remove_optional_finished, str(error))
+                return
+            GLib.idle_add(self.remove_optional_finished, "")
+
+        def remove_optional_finished(self, error):
+            self.busy = False
+            if error:
+                self.status.set_text(self.text["refresh_failed"])
+                self.show_error(self.text["remove_optional"], error)
+            else:
+                self.status.set_text(self.text["ready"])
+            self.refresh(None)
+            return GLib.SOURCE_REMOVE
+
+        def flatseal_clicked(self, _button):
+            if self.busy or not self.states_known:
+                return
+            flatseal_installed = FLATSEAL_APP_ID in self.installed.get("flatpak", set())
+            if flatseal_installed:
+                self.busy = True
+                self.update_secondary_buttons()
+                threading.Thread(target=self.launch_flatseal_worker, daemon=True).start()
+                return
+            flatseal = next(
+                app for app in self.apps if app["id"] == FLATSEAL_APP_ID
+            )
+            self.busy = True
+            self.pending_app_id = flatseal["id"]
+            self.update_buttons()
+            self.update_secondary_buttons()
+            threading.Thread(
+                target=self.install_worker,
+                args=(flatseal,),
+                daemon=True,
+            ).start()
+
+        def launch_flatseal_worker(self):
+            try:
+                launch_flatseal()
+            except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
+                GLib.idle_add(self.launch_flatseal_finished, str(error))
+                return
+            GLib.idle_add(self.launch_flatseal_finished, "")
+
+        def launch_flatseal_finished(self, error):
+            self.busy = False
+            self.update_secondary_buttons()
+            if error:
+                self.status.set_text(self.text["launch_failed"])
+                self.show_error(self.text["launch_failed"], error)
+            return GLib.SOURCE_REMOVE
 
         def show_error(self, title: str, message: str):
             dialog = Gtk.MessageDialog(

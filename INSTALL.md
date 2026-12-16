@@ -140,7 +140,7 @@ After installation:
 
 Open **WerkOS Control Center** for gaming, monitoring, privacy, protection, snapshots, and RGB controls. Open **WerkOS Software** from the applications menu to search for and install Firefox, Steam, Discord, Telegram, VLC, GIMP, and LibreOffice. Wine (with Winetricks, Gecko, and Mono) and Bottles are pinned as recommended Windows-compatibility options.
 
-Flathub applications install for the current user without administrator access. Wine is installed system-wide from configured XBPS repositories and requires administrator authentication. Bottles installs for the current user from Flathub. Review publishers and app permissions before installation; Discord and other third-party Flatpak packages are distributed through Flathub, not by WerkOS. Wine does not run every Windows application: kernel drivers, some DRM, and many anti-cheat systems may not work. The catalog is data-driven in `configs/software/apps.json`.
+Flathub applications install for the current user without administrator access. Native XBPS packages are used for Firefox, Steam, Discord, Telegram, VLC, GIMP, LibreOffice, and Visual Studio Code; they run outside the Flatpak sandbox. Wine is installed system-wide from configured XBPS repositories and requires administrator authentication. Bottles and Flatseal install for the current user from Flathub. WerkOS Software includes tabs for installation, removal of optional applications, and Flatpak permission management through Flatseal. Review publishers before installation. Wine does not run every Windows application: kernel drivers, some DRM, and many anti-cheat systems may not work. The catalog is data-driven in `configs/software/apps.json`.
 
 The **Lighting** tab includes a system accent color wheel. It updates GTK,
 Waybar, Fuzzel, Mako, Foot, Tint2, Openbox/Labwc decorations, and window
@@ -230,7 +230,7 @@ Create or update with:
 sudo werkos-update
 ```
 
-The update command creates a Btrfs snapshot and `/boot` backup first. Until a signed remote WerkOS XBPS repository is available, this updates Void packages; new WerkOS package versions are delivered through ISO builds. A daily GitHub workflow tracks stable releases for `linux-werkos` and `scx-scheds` and changes to pinned Void build sources. A weekly digest collects kernel CVE announcements, `sched-ext/scx` discussions, and Void news for human review; these posts are signals, not automatically verified vulnerabilities, and no updates are installed.
+The update command creates a Btrfs snapshot and `/boot` backup first, then synchronizes both Void repositories and the signed WerkOS XBPS repository. ISO builds remain bootstrap and release-test artifacts; they are not required for subsequent package updates. The WerkOS repository publishes only signed XBPS packages and is pinned in `/etc/xbps.d/10-werkos.conf`. A daily GitHub workflow tracks stable releases for `linux-werkos` and `scx-scheds` and changes to pinned Void build sources. A weekly digest collects kernel CVE announcements, `sched-ext/scx` discussions, and Void news for human review; these posts are signals, not automatically verified vulnerabilities, and no updates are installed.
 
 Snapshots are available in:
 

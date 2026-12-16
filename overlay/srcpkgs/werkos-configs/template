@@ -1,7 +1,7 @@
 # Template file for 'werkos-configs'
 pkgname=werkos-configs
 version=0.2.0
-revision=11
+revision=12
 make_dirs="/var/cache/dnscrypt-proxy 0755 root root"
 short_desc="WerkOS system tuning, security policies, ZRAM/scx runit services, and Windows-style amber theme"
 maintainer="VorwerkUa-Studios <vorwerkua@ukr.net>"
@@ -14,11 +14,18 @@ conf_files="
  /etc/resolv.conf
  /etc/security/limits.d/99-werkos-nocore.conf
  /etc/default/earlyoom
+ /etc/xbps.d/10-werkos.conf
  /etc/pipewire/pipewire.conf.d/99-werkos-lowlatency.conf
  /etc/conf.d/werkos-scx
 "
 
 do_install() {
+	# WerkOS signed package repository
+	vinstall "${FILESDIR}/xbps.d/10-werkos.conf" 644 etc/xbps.d 10-werkos.conf
+	if [ -f "${FILESDIR}/repository/werkos-repo.pub" ]; then
+		vinstall "${FILESDIR}/repository/werkos-repo.pub" 644 usr/share/werkos werkos-repo.pub
+		vinstall "${FILESDIR}/repository/werkos-repo.pub.sha256" 644 usr/share/werkos werkos-repo.pub.sha256
+	fi
 	# Kernel & system tuning
 	vinstall "${FILESDIR}/sysctl.d/99-werkos-gaming.conf" 644 usr/lib/sysctl.d
 	vinstall "${FILESDIR}/sysctl.d/99-werkos-security.conf" 644 usr/lib/sysctl.d

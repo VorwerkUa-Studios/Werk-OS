@@ -46,6 +46,18 @@ for pkgdir in "${ROOT_DIR}"/overlay/srcpkgs/*; do
 	cp -a "${pkgdir}" "${VOID_PKGS_DIR}/srcpkgs/${pkgname}"
 done
 
+echo "==> Checking out pinned WerkOS NV Broadcast fork ${NVBROADCAST_FORK_COMMIT}..."
+NVBROADCAST_DIR="${WORK_DIR}/nvidia-broadcast-linux"
+checkout_pinned_repository \
+	https://github.com/VorwerkUa-Studios/nvidia-broadcast-linux.git \
+	"${NVBROADCAST_DIR}" \
+	"${NVBROADCAST_FORK_COMMIT}"
+
+NVBROADCAST_TEMPLATE="${VOID_PKGS_DIR}/srcpkgs/nvbroadcast"
+mkdir -p "${NVBROADCAST_TEMPLATE}/files"
+cp -a "${NVBROADCAST_DIR}/." "${NVBROADCAST_TEMPLATE}/files/"
+rm -rf "${NVBROADCAST_TEMPLATE}/files/.git"
+
 # Populate werkos-configs/files directly from configs/ and assets/branding/
 mkdir -p "${VOID_PKGS_DIR}/srcpkgs/werkos-configs/files/branding"
 cp -a "${ROOT_DIR}/configs/." "${VOID_PKGS_DIR}/srcpkgs/werkos-configs/files/"
@@ -83,6 +95,7 @@ PACKAGES=(
 	"werkos-control"
 	"werkos-software"
 	"werkos-desktop"
+	"nvbroadcast"
 	"scx-scheds"
 	"werkos-gaming"
 )

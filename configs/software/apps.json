@@ -2,6 +2,71 @@
   "version": 1,
   "apps": [
     {
+      "id": "nvbroadcast",
+      "source": "xbps",
+      "publisher": "DocZeus / WerkOS compatibility fork",
+      "packages": [
+        "nvbroadcast",
+        "v4l2loopback",
+        "dkms"
+      ],
+      "featured": true,
+      "name": {
+        "en": "NV Broadcast",
+        "uk": "NV Broadcast"
+      },
+      "summary": {
+        "en": "Native AI camera effects, virtual camera, and microphone noise removal",
+        "uk": "Нативні AI-ефекти камери, віртуальна камера й шумозаглушення мікрофона"
+      },
+      "category": {
+        "en": "AI and video",
+        "uk": "ШІ та відео"
+      }
+    },
+    {
+      "id": "nvidia",
+      "source": "xbps",
+      "publisher": "NVIDIA / Void Linux",
+      "packages": [
+        "nvidia"
+      ],
+      "featured": false,
+      "name": {
+        "en": "NVIDIA proprietary driver",
+        "uk": "Пропрієтарний драйвер NVIDIA"
+      },
+      "summary": {
+        "en": "Required for NV Broadcast CUDA acceleration on supported NVIDIA GPUs",
+        "uk": "Потрібен для CUDA-прискорення NV Broadcast на підтримуваних відеокартах NVIDIA"
+      },
+      "category": {
+        "en": "Drivers",
+        "uk": "Драйвери"
+      }
+    },
+    {
+      "id": "vscode",
+      "source": "xbps",
+      "publisher": "Microsoft",
+      "packages": [
+        "vscode"
+      ],
+      "featured": true,
+      "name": {
+        "en": "Visual Studio Code",
+        "uk": "Visual Studio Code"
+      },
+      "summary": {
+        "en": "Native Linux source-code editor with full system access",
+        "uk": "Нативний редактор коду для Linux із повним доступом до системи"
+      },
+      "category": {
+        "en": "Development",
+        "uk": "Розробка"
+      }
+    },
+    {
       "id": "wine",
       "source": "xbps",
       "publisher": "Void Linux",
@@ -44,9 +109,30 @@
       }
     },
     {
-      "id": "org.mozilla.firefox",
+      "id": "com.github.tchx84.Flatseal",
       "source": "flatpak",
+      "publisher": "Tchx84",
+      "featured": false,
+      "name": {
+        "en": "Flatseal",
+        "uk": "Flatseal"
+      },
+      "summary": {
+        "en": "Review and change Flatpak application permissions",
+        "uk": "Переглядайте та змінюйте дозволи програм Flatpak"
+      },
+      "category": {
+        "en": "Privacy",
+        "uk": "Приватність"
+      }
+    },
+    {
+      "id": "firefox",
+      "source": "xbps",
       "publisher": "Mozilla",
+      "packages": [
+        "firefox"
+      ],
       "name": {
         "en": "Firefox",
         "uk": "Firefox"
@@ -61,9 +147,12 @@
       }
     },
     {
-      "id": "com.valvesoftware.Steam",
-      "source": "flatpak",
+      "id": "steam",
+      "source": "xbps",
       "publisher": "Valve (Flathub package)",
+      "packages": [
+        "steam"
+      ],
       "name": {
         "en": "Steam",
         "uk": "Steam"
@@ -78,9 +167,12 @@
       }
     },
     {
-      "id": "com.discordapp.Discord",
-      "source": "flatpak",
-      "publisher": "Flathub community package",
+      "id": "discord",
+      "source": "xbps",
+      "publisher": "Discord",
+      "packages": [
+        "discord"
+      ],
       "name": {
         "en": "Discord",
         "uk": "Discord"
@@ -95,9 +187,12 @@
       }
     },
     {
-      "id": "org.telegram.desktop",
-      "source": "flatpak",
+      "id": "telegram-desktop",
+      "source": "xbps",
       "publisher": "Telegram",
+      "packages": [
+        "telegram-desktop"
+      ],
       "name": {
         "en": "Telegram",
         "uk": "Telegram"
@@ -112,9 +207,12 @@
       }
     },
     {
-      "id": "org.videolan.VLC",
-      "source": "flatpak",
+      "id": "vlc",
+      "source": "xbps",
       "publisher": "VideoLAN",
+      "packages": [
+        "vlc"
+      ],
       "name": {
         "en": "VLC",
         "uk": "VLC"
@@ -129,9 +227,12 @@
       }
     },
     {
-      "id": "org.gimp.GIMP",
-      "source": "flatpak",
+      "id": "gimp",
+      "source": "xbps",
       "publisher": "GIMP Team",
+      "packages": [
+        "gimp"
+      ],
       "name": {
         "en": "GIMP",
         "uk": "GIMP"
@@ -146,9 +247,12 @@
       }
     },
     {
-      "id": "org.libreoffice.LibreOffice",
-      "source": "flatpak",
+      "id": "libreoffice",
+      "source": "xbps",
       "publisher": "The Document Foundation",
+      "packages": [
+        "libreoffice"
+      ],
       "name": {
         "en": "LibreOffice",
         "uk": "LibreOffice"

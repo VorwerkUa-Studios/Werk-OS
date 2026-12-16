@@ -2,12 +2,13 @@
 set -eu
 
 CHECK_INTERVAL=21600
+WERKOS_REPO_URL="${WERKOS_REPO_URL:-https://vorwerkua-studios.github.io/WerkOS/current/x86_64}"
 STATE_DIR="${XDG_CACHE_HOME:-${HOME:?}/.cache}/werkos"
 STATE_FILE="${STATE_DIR}/available-updates"
 umask 077
 
 check_updates() {
-	if ! output="$(xbps-install -M -n -u 2>&1)"; then
+	if ! output="$(xbps-install -M -n -u -S -R "${WERKOS_REPO_URL}" 2>&1)"; then
 		detail="$(printf '%s\n' "${output}" | tail -n 1)"
 		[ -n "${detail}" ] || detail="Перевірте мережу та налаштування репозиторіїв."
 		notify-send --app-name=WerkOS "Не вдалося перевірити оновлення" "${detail}"

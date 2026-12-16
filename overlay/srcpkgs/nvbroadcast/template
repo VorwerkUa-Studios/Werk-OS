@@ -1,0 +1,98 @@
+# WerkOS native package for NV Broadcast
+pkgname=nvbroadcast
+version=1.5.5
+revision=1
+short_desc="WerkOS-compatible NV Broadcast camera, microphone, and AI effects"
+maintainer="VorwerkUa-Studios <vorwerkua@ukr.net>"
+license="GPL-3.0-or-later"
+homepage="https://github.com/VorwerkUa-Studios/nvidia-broadcast-linux"
+depends="
+ python3
+ python3-pip
+ python3-gobject
+ python3-cairo
+ gtk4
+ libadwaita
+ gstreamer1
+ gst-plugins-base1
+ gst-plugins-good1
+ gst-plugins-bad1
+ gst-plugins-ugly1
+ v4l-utils
+ v4l2loopback
+ dkms
+ psmisc
+ pipewire
+ pulseaudio-utils
+ curl
+ ca-certificates
+"
+
+do_install() {
+	vmkdir opt/nvbroadcast
+	vcopy "${FILESDIR}/src" opt/nvbroadcast
+	vcopy "${FILESDIR}/scripts" opt/nvbroadcast
+	vcopy "${FILESDIR}/pyproject.toml" opt/nvbroadcast
+	vcopy "${FILESDIR}/LICENSE" opt/nvbroadcast
+	vcopy "${FILESDIR}/NOTICE" opt/nvbroadcast
+	vcopy "${FILESDIR}/CONTRIBUTORS.md" opt/nvbroadcast
+	vcopy "${FILESDIR}/README.md" opt/nvbroadcast
+	vcopy "${FILESDIR}/WERKOS_FORK.md" opt/nvbroadcast
+	vcopy "${FILESDIR}/data" opt/nvbroadcast
+
+	vmkdir usr/bin
+	cat > "${DESTDIR}/usr/bin/nvbroadcast" <<'EOF'
+#!/bin/sh
+export PYTHONNOUSERSITE=1
+exec /opt/nvbroadcast/.venv/bin/python -m nvbroadcast "$@"
+EOF
+	chmod 755 "${DESTDIR}/usr/bin/nvbroadcast"
+
+	cat > "${DESTDIR}/usr/bin/nvbroadcast-vcam" <<'EOF'
+#!/bin/sh
+export PYTHONNOUSERSITE=1
+exec /opt/nvbroadcast/.venv/bin/python -m nvbroadcast.vcam_service "$@"
+EOF
+	chmod 755 "${DESTDIR}/usr/bin/nvbroadcast-vcam"
+
+	vinstall "${FILESDIR}/data/com.doczeus.NVBroadcast.desktop" 755 \
+		usr/share/applications com.doczeus.NVBroadcast.desktop
+	vinstall "${FILESDIR}/data/com.doczeus.NVBroadcast.desktop" 755 \
+		etc/xdg/autostart com.doczeus.NVBroadcast.desktop
+	vinstall "${FILESDIR}/data/com.doczeus.NVBroadcast.metainfo.xml" 644 \
+		usr/share/metainfo com.doczeus.NVBroadcast.metainfo.xml
+	vinstall "${FILESDIR}/data/icons/com.doczeus.NVBroadcast.svg" 644 \
+		usr/share/icons/hicolor/scalable/apps com.doczeus.NVBroadcast.svg
+
+	vmkdir usr/share/doc/nvbroadcast
+	vinstall "${FILESDIR}/LICENSE" 755 usr/share/doc/nvbroadcast LICENSE
+	vinstall "${FILESDIR}/NOTICE" 755 usr/share/doc/nvbroadcast NOTICE
+	vinstall "${FILESDIR}/CONTRIBUTORS.md" 755 usr/share/doc/nvbroadcast CONTRIBUTORS.md
+	vinstall "${FILESDIR}/WERKOS_FORK.md" 755 usr/share/doc/nvbroadcast WERKOS_FORK.md
+}
+
+post_install() {
+	mkdir -p /etc/modprobe.d /etc/modules-load.d
+	cat > /etc/modprobe.d/nvbroadcast-v4l2loopback.conf <<'EOF'
+options v4l2loopback devices=1 video_nr=10 card_label="NVbroadcast" exclusive_caps=1 max_buffers=4
+EOF
+	cat > /etc/modules-load.d/nvbroadcast-v4l2loopback.conf <<'EOF'
+v4l2loopback
+EOF
+	modprobe v4l2loopback devices=1 video_nr=10 card_label="NVbroadcast" exclusive_caps=1 max_buffers=4 2>/dev/null || true
+
+	if [ -f /opt/nvbroadcast/scripts/setup_linux_native_runtime.py ]; then
+		python3 /opt/nvbroadcast/scripts/setup_linux_native_runtime.py /opt/nvbroadcast
+	else
+		python3 -m venv --system-site-packages /opt/nvbroadcast/.venv
+		PYTHONNOUSERSITE=1 /opt/nvbroadcast/.venv/bin/python \
+			-m pip install --upgrade pip setuptools wheel certifi
+		PYTHONNOUSERSITE=1 /opt/nvbroadcast/.venv/bin/python \
+			/opt/nvbroadcast/scripts/install_runtime_variant.py \
+			--project /opt/nvbroadcast --variant auto \
+			--meeting-backends faster
+	fi
+
+	update-desktop-database /usr/share/applications 2>/dev/null || true
+	gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true
+}

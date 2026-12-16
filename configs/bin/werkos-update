@@ -7,6 +7,8 @@ if [ "$(id -u)" -ne 0 ]; then
 	exit 1
 fi
 
+WERKOS_REPO_URL="${WERKOS_REPO_URL:-https://vorwerkua-studios.github.io/WerkOS/current/x86_64}"
+
 SNAPSHOT_BEFORE_UPDATE=1
 CONTROL_SETTINGS="/etc/werkos/control.conf"
 if [ -r "${CONTROL_SETTINGS}" ]; then
@@ -28,9 +30,32 @@ if [ "${SNAPSHOT_BEFORE_UPDATE}" = "1" ] \
 	fi
 fi
 
-echo "==> Updating WerkOS via XBPS..."
-xbps-install -Suy xbps
-xbps-install -Su "$@"
+EXPECTED_KEY="/usr/share/werkos/werkos-repo.pub.sha256"
+EXPECTED_PEM="/usr/share/werkos/werkos-repo.pub"
+if [ -s "${EXPECTED_KEY}" ] && [ -s "${EXPECTED_PEM}" ]; then
+	BASE_URL="$(printf '%s\n' "${WERKOS_REPO_URL}" | sed 's#/current/x86_64$##')"
+	DOWNLOADED_KEY="$(mktemp)"
+	trap 'rm -f "${DOWNLOADED_KEY}"' EXIT HUP INT TERM
+	if ! curl -fsSL --proto '=https' --tlsv1.2 \
+		"${BASE_URL}/werkos-repo.pub" -o "${DOWNLOADED_KEY}" ; then
+		echo "ERROR: Could not download the WerkOS repository public key." >&2
+		exit 1
+	fi
+	DOWNLOADED_HASH="$(sha256sum "${DOWNLOADED_KEY}" | awk '{print $1}')"
+	EMBEDDED_HASH="$(tr -d '[:space:]' < "${EXPECTED_KEY}")"
+	if [ "${DOWNLOADED_HASH}" != "${EMBEDDED_HASH}" ]; then
+		echo "ERROR: WerkOS repository public key changed and failed checksum verification." >&2
+		exit 1
+	fi
+	cmp -s "${EXPECTED_PEM}" "${DOWNLOADED_KEY}" || {
+		echo "ERROR: WerkOS repository public key differs from the pinned ISO key." >&2
+		exit 1
+	}
+fi
+
+echo "==> Updating XBPS and WerkOS repository..."
+xbps-install -Suy xbps -R "${WERKOS_REPO_URL}"
+xbps-install -Suy -R "${WERKOS_REPO_URL}" "$@"
 
 if command -v werkos-secureboot >/dev/null 2>&1; then
 	werkos-secureboot refresh

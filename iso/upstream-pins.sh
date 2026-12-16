@@ -4,6 +4,8 @@
 readonly VOID_PACKAGES_COMMIT="c3aaa84c4a60a8c9600691b9781b216f2a0941f5"
 # shellcheck disable=SC2034
 readonly VOID_MKLIVE_COMMIT="92e580a90a5e806649f95b772650f03a598c9f35"
+# shellcheck disable=SC2034
+readonly NVBROADCAST_FORK_COMMIT="ac6c3f7f0630927fc382a06d867dcd10b1b11509"
 
 checkout_pinned_repository() {
 	local repository_url="$1"

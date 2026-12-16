@@ -13,6 +13,28 @@ CATALOG_PATH = Path("/usr/share/werkos-software/catalog.json")
 FLATHUB_URL = "https://dl.flathub.org/repo/flathub.flatpakrepo"
 FLATPAK_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9][A-Za-z0-9_-]*)+\Z")
 XBPS_PACKAGE = re.compile(r"[A-Za-z0-9][A-Za-z0-9+._-]*\Z")
+CRITICAL_XBPS_PACKAGES = frozenset(
+    {
+        "base-system",
+        "werkos-base",
+        "werkos-configs",
+        "werkos-control",
+        "werkos-desktop",
+        "werkos-security",
+        "werkos-software",
+        "dracut",
+        "flatpak",
+        "gtk+3",
+        "labwc",
+        "openbox",
+        "polkit",
+        "python3-gobject",
+        "seatd",
+        "elogind",
+        "NetworkManager",
+    }
+)
+FLATSEAL_APP_ID = "com.github.tchx84.Flatseal"
 
 
 class LocalizedText(TypedDict):
@@ -263,3 +285,116 @@ def install_application(
     timeout = 3600 if app["source"] == "flatpak" else 1800
     for command in commands:
         _run_checked(command, runner, timeout)
+
+
+def uninstall_commands(
+    app: AppEntry, executable_lookup: ExecutableLookup = shutil.which
+) -> list[list[str]]:
+    if app["source"] == "flatpak":
+        flatpak = executable_lookup("flatpak")
+        if not flatpak:
+            raise RuntimeError("Flatpak is unavailable.")
+        return [
+            [
+                flatpak,
+                "uninstall",
+                "--user",
+                "--noninteractive",
+                "--assumeyes",
+                app["id"],
+            ]
+        ]
+
+    if app["source"] == "xbps":
+        pkexec = executable_lookup("pkexec")
+        xbps_remove = executable_lookup("xbps-remove")
+        if not pkexec or not xbps_remove:
+            raise RuntimeError("pkexec or xbps-remove is unavailable.")
+        packages = [
+            package
+            for package in app.get("packages", [app["id"]])
+            if package not in CRITICAL_XBPS_PACKAGES
+        ]
+        if not packages:
+            raise ValueError("This critical system package cannot be removed.")
+        return [[pkexec, xbps_remove, "-R", "-y", *packages]]
+
+    raise ValueError(f"Unsupported app source: {app['source']}")
+
+
+def uninstall_application(
+    app: AppEntry,
+    runner: CommandRunner = subprocess.run,
+    executable_lookup: ExecutableLookup = shutil.which,
+) -> None:
+    for command in uninstall_commands(app, executable_lookup):
+        _run_checked(command, runner, 1800)
+
+
+def remove_optional_applications(
+    apps: list[AppEntry],
+    installed: dict[str, set[str]],
+    runner: CommandRunner = subprocess.run,
+    executable_lookup: ExecutableLookup = shutil.which,
+) -> None:
+    flatpak = executable_lookup("flatpak")
+    if flatpak:
+        result = _run_checked(
+            [flatpak, "list", "--user", "--app", "--columns=application"],
+            runner,
+            30,
+        )
+        flatpak_ids = [
+            line.strip()
+            for line in result.stdout.splitlines()
+            if line.strip()
+        ]
+        for app_id in flatpak_ids:
+            _run_checked(
+                [
+                    flatpak,
+                    "uninstall",
+                    "--user",
+                    "--noninteractive",
+                    "--assumeyes",
+                    app_id,
+                ],
+                runner,
+                1800,
+            )
+
+    packages = {
+        package
+        for app in apps
+        if app["source"] == "xbps"
+        and application_is_installed(app, installed)
+        for package in app.get("packages", [app["id"]])
+        if package not in CRITICAL_XBPS_PACKAGES
+    }
+    if not packages:
+        return
+    pkexec = executable_lookup("pkexec")
+    xbps_remove = executable_lookup("xbps-remove")
+    if not pkexec or not xbps_remove:
+        raise RuntimeError("pkexec or xbps-remove is unavailable.")
+    _run_checked(
+        [pkexec, xbps_remove, "-R", "-y", *sorted(packages)],
+        runner,
+        1800,
+    )
+
+
+def launch_flatseal(
+    runner: CommandRunner = subprocess.run,
+    executable_lookup: ExecutableLookup = shutil.which,
+) -> None:
+    flatpak = executable_lookup("flatpak")
+    if not flatpak:
+        raise RuntimeError("Flatpak is unavailable.")
+    subprocess.Popen(
+        [flatpak, "run", FLATSEAL_APP_ID],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )

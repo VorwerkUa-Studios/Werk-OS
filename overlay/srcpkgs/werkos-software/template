@@ -1,7 +1,7 @@
 # Template file for 'werkos-software'
 pkgname=werkos-software
 version=0.1.0
-revision=1
+revision=2
 short_desc="WerkOS application catalog and installer"
 maintainer="VorwerkUa-Studios <vorwerkua@ukr.net>"
 license="MIT"

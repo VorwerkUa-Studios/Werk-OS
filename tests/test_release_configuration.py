@@ -283,7 +283,7 @@ class ReleaseConfigurationTests(unittest.TestCase):
             configs,
         )
         self.assertIn("revision=6", base)
-        self.assertIn("revision=11", configs)
+        self.assertIn("revision=12", configs)
 
     def test_kernel_headers_build_symlink_directory_exists(self):
         template = (ROOT / "overlay" / "srcpkgs" / "linux-werkos" / "template").read_text(
@@ -341,6 +341,34 @@ class ReleaseConfigurationTests(unittest.TestCase):
         self.assertIn("void-linux/void-mklive/commits/master", checker)
         self.assertIn("issues: write", workflow)
         self.assertIn('cron: "17 7 * * *"', workflow)
+
+    def test_signed_werkos_repository_is_independent_of_iso_builds(self):
+        updater = (ROOT / "configs" / "bin" / "werkos-update").read_text(
+            encoding="utf-8"
+        )
+        notifier = (
+            ROOT / "configs" / "bin" / "werkos-update-notify"
+        ).read_text(encoding="utf-8")
+        publisher = (ROOT / "scripts" / "publish-xbps-repo.sh").read_text(
+            encoding="utf-8"
+        )
+        workflow = (
+            ROOT / ".github" / "workflows" / "build-packages-and-iso.yml"
+        ).read_text(encoding="utf-8")
+        repo_config = (
+            ROOT / "configs" / "xbps.d" / "10-werkos.conf"
+        ).read_text(encoding="utf-8")
+        self.assertIn("vorwerkua-studios.github.io/WerkOS/current/x86_64", updater)
+        self.assertIn("-R", updater)
+        self.assertIn("-R", notifier)
+        self.assertIn("--sign-pkg", publisher)
+        self.assertIn("--add", publisher)
+        self.assertIn("--sign", publisher)
+        self.assertIn("WERKOS_REPO_RSA_PRIVATE_KEY", workflow)
+        self.assertIn("Publish signed WerkOS XBPS repository", workflow)
+        self.assertIn("repository=https://vorwerkua-studios.github.io/WerkOS/current/x86_64", repo_config)
+        self.assertIn("werkos-repo.pub.sha256", updater)
+        self.assertIn("failed checksum verification", updater)
 
     def test_kernel_metadata_update_requires_the_pinned_release_signature(self):
         updater = (ROOT / "scripts" / "update-kernel.sh").read_text(encoding="utf-8")
@@ -408,12 +436,31 @@ class ReleaseConfigurationTests(unittest.TestCase):
         self.assertIn("Exec=werkos-software", entry)
         self.assertTrue(
             {
-                "org.mozilla.firefox",
-                "com.valvesoftware.Steam",
-                "com.discordapp.Discord",
-                "org.telegram.desktop",
+                "vscode",
+                "firefox",
+                "steam",
+                "discord",
+                "telegram-desktop",
+                "nvbroadcast",
             }.issubset({app["id"] for app in catalog["apps"]})
         )
+
+    def test_nvbroadcast_native_package_is_pinned_and_out_of_box(self):
+        build = (ROOT / "iso" / "build-overlay.sh").read_text(encoding="utf-8")
+        pins = (ROOT / "iso" / "upstream-pins.sh").read_text(encoding="utf-8")
+        template = (
+            ROOT / "overlay" / "srcpkgs" / "nvbroadcast" / "template"
+        ).read_text(encoding="utf-8")
+        catalog = json.loads(
+            (ROOT / "configs" / "software" / "apps.json").read_text(encoding="utf-8")
+        )
+        app = next(app for app in catalog["apps"] if app["id"] == "nvbroadcast")
+        self.assertIn("NVBROADCAST_FORK_COMMIT=", pins)
+        self.assertIn("nvidia-broadcast-linux.git", build)
+        self.assertIn('"nvbroadcast"', build)
+        self.assertIn("v4l2loopback", template)
+        self.assertIn("etc/xdg/autostart", template)
+        self.assertEqual(app["source"], "xbps")
 
     def test_control_center_has_hardware_monitor_and_lighting(self):
         control = (ROOT / "configs" / "bin" / "werkos-control").read_text(encoding="utf-8")

@@ -21,6 +21,7 @@ for script in \
 	"${ROOT_DIR}/iso/upstream-pins.sh" \
 	"${ROOT_DIR}/scripts/update-kernel.sh" \
 	"${ROOT_DIR}/scripts/check-upstream-updates.sh" \
+	"${ROOT_DIR}/scripts/publish-xbps-repo.sh" \
 	"${ROOT_DIR}/tests/test_pinned_sources.sh" \
 	"${ROOT_DIR}/tests/test_update_kernel.sh" \
 	"${ROOT_DIR}/tests/test_update_notify.sh" \
