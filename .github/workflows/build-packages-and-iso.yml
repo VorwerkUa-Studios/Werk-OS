@@ -16,6 +16,14 @@ on:
         required: false
         default: "7.3.9"
         type: string
+      build_iso:
+        description: "Build and upload a Live ISO"
+        required: true
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
 
 jobs:
   build-overlay:
@@ -71,12 +79,14 @@ jobs:
           su -s /bin/bash builder -c "BUILD_KERNEL=${BUILD_KERNEL} ./iso/build-overlay.sh"
 
       - name: Build Live ISO (when kernel built or stock kernel fallback)
+        if: ${{ github.event.inputs.build_iso == 'true' }}
         env:
           BUILD_KERNEL: ${{ github.event.inputs.build_kernel == 'true' && '1' || '0' }}
         run: |
           ./iso/build-iso.sh
 
       - name: Upload ISO and checksum
+        if: ${{ github.event.inputs.build_iso == 'true' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: werkos-iso

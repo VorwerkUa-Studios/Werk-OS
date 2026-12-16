@@ -144,6 +144,8 @@ class ReleaseConfigurationTests(unittest.TestCase):
         self.assertIn("VOID_MKLIVE_COMMIT=", pins)
         self.assertIn("checkout_pinned_repository", overlay)
         self.assertIn("checkout_pinned_repository", build_iso)
+        self.assertIn('description: "Build and upload a Live ISO"', workflow)
+        self.assertIn('github.event.inputs.build_iso == \'true\'', workflow)
 
     def test_custom_kernel_is_selected_and_live_squashfs_is_direct(self):
         build_iso = (ROOT / "iso" / "build-iso.sh").read_text(encoding="utf-8")
