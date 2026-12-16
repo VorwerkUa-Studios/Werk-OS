@@ -69,6 +69,7 @@ class ReleaseConfigurationTests(unittest.TestCase):
         self.assertIn("PhotoGIMP-backup-", template)
         self.assertIn("werkos-photogimp-apply", labwc)
         self.assertIn("werkos-photogimp-apply", openbox)
+        self.assertIn("find \"${wrksrc}\"", template)
     def test_waybar_panel_manager_supports_drag_and_hidden_modules(self):
         manager = (ROOT / "configs" / "bin" / "werkos-panel-manager").read_text(encoding="utf-8")
         template = (ROOT / "overlay" / "srcpkgs" / "werkos-control" / "template").read_text(

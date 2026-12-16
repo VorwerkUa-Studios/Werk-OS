@@ -11,10 +11,18 @@ distfiles="https://github.com/Diolinux/PhotoGIMP/releases/download/3.1/PhotoGIMP
 checksum=bf0e1279870d40152beb3e702cf3e4e01a6892031a1ace5bc4a9b858894b584e
 
 do_install() {
+	gimp_config_source="$(find "${wrksrc}" -type d -path '*/.config/GIMP/3.0' -print -quit)"
+	local_share_source="$(find "${wrksrc}" -type d -path '*/.local/share' -print -quit)"
+	if [ -z "${gimp_config_source}" ] || [ -z "${local_share_source}" ]; then
+		echo "PhotoGIMP: expected configuration directories were not found in ${wrksrc}" >&2
+		find "${wrksrc}" -maxdepth 5 -type d | sort >&2
+		exit 1
+	fi
+
 	vmkdir etc/skel/.config/GIMP/3.0
-	vcopy "${wrksrc}/PhotoGIMP-linux/.config/GIMP/3.0/." etc/skel/.config/GIMP/3.0
+	vcopy "${gimp_config_source}/." etc/skel/.config/GIMP/3.0
 	vmkdir etc/skel/.local/share
-	vcopy "${wrksrc}/PhotoGIMP-linux/.local/share/." etc/skel/.local/share
+	vcopy "${local_share_source}/." etc/skel/.local/share
 
 	vmkdir usr/bin
 	cat > "${DESTDIR}/usr/bin/werkos-photogimp" <<'EOF'
