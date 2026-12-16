@@ -411,6 +411,8 @@ class ReleaseConfigurationTests(unittest.TestCase):
         self.assertIn("--sign-pkg", publisher)
         self.assertIn("--add", publisher)
         self.assertIn("--sign", publisher)
+        self.assertIn("PACKAGE_SIZE", publisher)
+        self.assertIn("104857600", publisher)
         self.assertIn("WERKOS_REPO_RSA_PRIVATE_KEY", workflow)
         self.assertIn("Publish signed WerkOS XBPS repository", workflow)
         self.assertIn("repository=https://vorwerkua-studios.github.io/WerkOS/current/x86_64", repo_config)

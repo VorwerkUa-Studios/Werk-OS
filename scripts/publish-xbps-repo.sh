@@ -27,6 +27,11 @@ mkdir -p "${REPO_DIR}"
 
 for package in "${INPUT_DIR}"/*.xbps; do
 	[ -e "${package}" ] || continue
+	PACKAGE_SIZE="$(wc -c < "${package}")"
+	if [ "${PACKAGE_SIZE}" -gt 104857600 ]; then
+		echo "==> Skipping repository package over GitHub Pages 100 MB limit: $(basename "${package}")"
+		continue
+	fi
 	cp -f "${package}" "${REPO_DIR}/"
 done
 
