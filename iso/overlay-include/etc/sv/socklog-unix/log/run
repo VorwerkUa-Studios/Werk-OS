@@ -5,18 +5,29 @@ ready=/run/werkos-log-storage-ready
 mount_dir=/run/werkos-log-usb
 log_dir=/var/log/socklog
 usb_log_dir=${mount_dir}/WerkOS-logs/socklog
-device=/dev/disk/by-label/Ventoy
+device=/dev/mapper/VentoyPart
+fallback_device=/dev/disk/by-label/Ventoy
 
 mkdir -p "${mount_dir}" "${log_dir}"
 
 if [ ! -e "${ready}" ]; then
 	attempt=0
-	while [ ! -b "${device}" ] && [ "${attempt}" -lt 30 ]; do
+	while [ ! -b "${device}" ] && [ ! -b "${fallback_device}" ] \
+		&& [ "${attempt}" -lt 30 ]; do
 		sleep 1
 		attempt=$((attempt + 1))
 	done
 
-	if [ -b "${device}" ] && mount -o rw,nosuid,nodev,noexec "${device}" "${mount_dir}" \
+	if [ -b "${device}" ]; then
+		log_device=${device}
+	elif [ -b "${fallback_device}" ]; then
+		log_device=${fallback_device}
+	else
+		log_device=
+	fi
+
+	if [ -n "${log_device}" ] \
+		&& mount -o rw,nosuid,nodev,noexec "${log_device}" "${mount_dir}" \
 		&& mountpoint -q "${mount_dir}"; then
 		if mkdir -p "${usb_log_dir}"; then
 			storage_ready=1

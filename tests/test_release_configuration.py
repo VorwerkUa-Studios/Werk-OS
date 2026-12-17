@@ -40,6 +40,7 @@ class ReleaseConfigurationTests(unittest.TestCase):
         self.assertIn("[initial_session]", greetd)
         self.assertIn('command = "werkos-labwc-session"', greetd)
         self.assertIn('user = "anon"', greetd)
+        self.assertIn("/dev/mapper/VentoyPart", log_run)
         self.assertIn("/dev/disk/by-label/Ventoy", log_run)
         self.assertIn("mount --bind", log_run)
         self.assertIn("svlogd -ttt -s 10485760 -n 12", log_run)
