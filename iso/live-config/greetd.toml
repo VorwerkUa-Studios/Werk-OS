@@ -7,5 +7,5 @@ command = "tuigreet --time --remember --remember-session --sessions /usr/share/w
 user = "_greeter"
 
 [initial_session]
-command = "werkos-labwc-session"
+command = "dbus-run-session werkos-labwc-session"
 user = "anon"

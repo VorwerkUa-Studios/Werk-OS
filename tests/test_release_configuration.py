@@ -38,7 +38,10 @@ class ReleaseConfigurationTests(unittest.TestCase):
         self.assertIn("iso/live-config/greetd.toml", build_iso)
         self.assertNotIn("--issue", greetd)
         self.assertIn("[initial_session]", greetd)
-        self.assertIn('command = "werkos-labwc-session"', greetd)
+        self.assertIn(
+            'command = "dbus-run-session werkos-labwc-session"',
+            greetd,
+        )
         self.assertIn('user = "anon"', greetd)
         self.assertIn("/dev/mapper/VentoyPart", log_run)
         self.assertIn("/dev/disk/by-label/Ventoy", log_run)
