@@ -118,6 +118,15 @@
 
   <mouse>
     <default />
+    <!-- Keep desktop context-menu behavior on right click only. -->
+    <context name="Root">
+      <mousebind button="Left" action="Press">
+        <action name="None" />
+      </mousebind>
+      <mousebind button="Right" action="Press">
+        <action name="ShowMenu" menu="root-menu" />
+      </mousebind>
+    </context>
   </mouse>
 
   <windowRules>

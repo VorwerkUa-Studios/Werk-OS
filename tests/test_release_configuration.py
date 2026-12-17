@@ -616,6 +616,9 @@ class ReleaseConfigurationTests(unittest.TestCase):
         labwc_autostart = (ROOT / "configs" / "desktop" / "labwc" / "autostart").read_text(
             encoding="utf-8"
         )
+        labwc_config = (ROOT / "configs" / "desktop" / "labwc" / "rc.xml").read_text(
+            encoding="utf-8"
+        )
         openbox_autostart = (ROOT / "configs" / "desktop" / "openbox" / "autostart").read_text(
             encoding="utf-8"
         )
@@ -637,6 +640,11 @@ class ReleaseConfigurationTests(unittest.TestCase):
             self.assertIn(shortcut, control)
         self.assertIn("Exec=werkos-labwc-session", session)
         self.assertIn("werkos-idle", labwc_autostart)
+        self.assertIn("waybar -l debug 2>&1 | logger -t werkos-waybar", labwc_autostart)
+        self.assertIn('<mousebind button="Left" action="Press">', labwc_config)
+        self.assertIn('<action name="None" />', labwc_config)
+        self.assertIn('<mousebind button="Right" action="Press">', labwc_config)
+        self.assertIn('<action name="ShowMenu" menu="root-menu" />', labwc_config)
         self.assertIn("werkos-idle", openbox_autostart)
         self.assertIn("werkos-keyboard apply", openbox_autostart)
         for script in ("werkos-idle", "werkos-keyboard", "werkos-labwc-session"):
