@@ -1,7 +1,11 @@
-# Live ISO credentials are documented by --issue and in the live-session README.
+# Live ISO starts the WerkOS desktop directly as the anonymous live user.
 [terminal]
 vt = 7
 
 [default_session]
-command = "tuigreet --time --issue --remember --remember-session --sessions /usr/share/wayland-sessions:/usr/share/xsessions"
+command = "tuigreet --time --remember --remember-session --sessions /usr/share/wayland-sessions:/usr/share/xsessions"
 user = "_greeter"
+
+[initial_session]
+command = "werkos-labwc-session"
+user = "anon"

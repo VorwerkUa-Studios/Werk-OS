@@ -1,8 +1,8 @@
 Welcome to WerkOS (Void Linux Gaming & Security Edition)!
 
 Live session:
-  - Login: root
-  - Password: voidlinux
+  - The desktop starts automatically as the anonymous live user.
+  - A login screen is shown only after explicitly logging out.
   - If booted from Ventoy, system logs are saved to WerkOS-logs on the Ventoy
     data partition. The rotating logs are capped at about 1.8 GiB total.
   - If the Ventoy partition is not available or writable, logs stay temporary

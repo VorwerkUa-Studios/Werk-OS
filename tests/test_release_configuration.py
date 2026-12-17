@@ -16,9 +16,6 @@ class ReleaseConfigurationTests(unittest.TestCase):
         greetd = (ROOT / "iso" / "live-config" / "greetd.toml").read_text(
             encoding="utf-8"
         )
-        issue = (ROOT / "iso" / "overlay-include" / "etc" / "issue").read_text(
-            encoding="utf-8"
-        )
         log_run = (
             ROOT
             / "iso"
@@ -39,9 +36,10 @@ class ReleaseConfigurationTests(unittest.TestCase):
         self.assertIn("socklog-void", profile)
         self.assertIn("socklog-unix nanoklogd", build_iso)
         self.assertIn("iso/live-config/greetd.toml", build_iso)
-        self.assertIn("tuigreet --time --issue", greetd)
-        self.assertIn("Login / Вхід: root", issue)
-        self.assertIn("Password / Пароль: voidlinux", issue)
+        self.assertNotIn("--issue", greetd)
+        self.assertIn("[initial_session]", greetd)
+        self.assertIn('command = "werkos-labwc-session"', greetd)
+        self.assertIn('user = "anon"', greetd)
         self.assertIn("/dev/disk/by-label/Ventoy", log_run)
         self.assertIn("mount --bind", log_run)
         self.assertIn("svlogd -ttt -s 10485760 -n 12", log_run)
