@@ -10,6 +10,24 @@ fallback_device=/dev/disk/by-label/Ventoy
 
 mkdir -p "${mount_dir}" "${log_dir}"
 
+find_usb_ntfs_partition() {
+	local disk disk_name candidate
+
+	for disk in $(lsblk -ndo NAME,TRAN 2>/dev/null | awk '$2=="usb" {print "/dev/"$1}'); do
+		disk_name=${disk#/dev/}
+		for candidate in $(lsblk -nrpo NAME,TYPE,FSTYPE,PKNAME 2>/dev/null \
+			| awk -v disk="${disk_name}" \
+				'$2=="part" && $3=="ntfs" && $4==disk {print $1}'); do
+			if [ -b "${candidate}" ]; then
+				printf '%s\n' "${candidate}"
+				return 0
+			fi
+		done
+	done
+
+	return 1
+}
+
 if [ ! -e "${ready}" ]; then
 	attempt=0
 	while [ ! -b "${device}" ] && [ ! -b "${fallback_device}" ] \
@@ -23,7 +41,7 @@ if [ ! -e "${ready}" ]; then
 	elif [ -b "${fallback_device}" ]; then
 		log_device=${fallback_device}
 	else
-		log_device=
+		log_device=$(find_usb_ntfs_partition || true)
 	fi
 
 	if [ -n "${log_device}" ] \

@@ -42,6 +42,8 @@ class ReleaseConfigurationTests(unittest.TestCase):
         self.assertIn('user = "anon"', greetd)
         self.assertIn("/dev/mapper/VentoyPart", log_run)
         self.assertIn("/dev/disk/by-label/Ventoy", log_run)
+        self.assertIn("find_usb_ntfs_partition", log_run)
+        self.assertIn('awk -v disk="${disk_name}"', log_run)
         self.assertIn("mount --bind", log_run)
         self.assertIn("svlogd -ttt -s 10485760 -n 12", log_run)
         self.assertIn("[ ! -S /dev/log ]", kernel_log_run)
