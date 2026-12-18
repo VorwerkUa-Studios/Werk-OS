@@ -14,6 +14,9 @@ class ReleaseConfigurationTests(unittest.TestCase):
         )
         self.assertIn("nvme_core.io_timeout=30", profile)
         build_iso = (ROOT / "iso" / "build-iso.sh").read_text(encoding="utf-8")
+        self.assertIn('KERNEL_SELECTION="linux"', build_iso)
+        self.assertIn('KERNEL_SELECTION="linux-werkos"', build_iso)
+        self.assertIn('-v "${KERNEL_SELECTION}"', build_iso)
         live_log_run = (
             ROOT
             / "iso"
@@ -225,7 +228,9 @@ class ReleaseConfigurationTests(unittest.TestCase):
         self.assertNotIn('KERNEL_ARG=', build_iso)
         self.assertIn('-p "${PKGS}"', build_iso)
         self.assertIn('-g "linux"', build_iso)
-        self.assertIn('-v "linux-werkos"', build_iso)
+        self.assertIn('KERNEL_SELECTION="linux"', build_iso)
+        self.assertIn('KERNEL_SELECTION="linux-werkos"', build_iso)
+        self.assertIn('-v "${KERNEL_SELECTION}"', build_iso)
         self.assertIn("linux-werkos", build_iso)
         self.assertIn("mksquashfs \"$ROOTFS\"", build_iso)
 

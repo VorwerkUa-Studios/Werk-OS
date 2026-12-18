@@ -141,8 +141,10 @@ if [ "${BUILD_KERNEL:-1}" = "0" ]; then
 	PKGS="${PKGS}
 linux
 linux-headers"
+	KERNEL_SELECTION="linux"
 else
 	PKGS="${WERKOS_ISO_PACKAGES}"
+	KERNEL_SELECTION="linux-werkos"
 fi
 PKGS="$(printf '%s' "${PKGS}" | tr '\n' ' ' | xargs)"
 
@@ -163,7 +165,7 @@ echo "==> Building WerkOS Live ISO via void-mklive/mklive.sh..."
 		-I "${LIVE_INCLUDE}" \
 		-p "${PKGS}" \
 		-g "linux" \
-		-v "linux-werkos" \
+		-v "${KERNEL_SELECTION}" \
 		-S "${LIVE_SERVICES}" \
 		-C "${WERKOS_KCMDLINE}"
 )
