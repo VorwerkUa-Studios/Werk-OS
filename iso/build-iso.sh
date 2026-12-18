@@ -147,7 +147,7 @@ fi
 PKGS="$(printf '%s' "${PKGS}" | tr '\n' ' ' | xargs)"
 
 ISO_NAME="werkos-universal-${WERKOS_ARCH}-$(date +%Y%m%d).iso"
-LIVE_SERVICES="NetworkManager dbus elogind seatd greetd earlyoom bluetoothd nftables dnscrypt-proxy werkos-zram werkos-scx socklog-unix nanoklogd"
+LIVE_SERVICES="NetworkManager dbus elogind seatd greetd earlyoom bluetoothd nftables dnscrypt-proxy werkos-zram werkos-scx socklog-unix nanoklogd werkos-live-logs"
 
 echo "==> Building WerkOS Live ISO via void-mklive/mklive.sh..."
 (

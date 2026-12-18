@@ -4,7 +4,12 @@
 werkos-wallpaper >/dev/null 2>&1 &
 
 # Windows-style bottom taskbar & notifications
-(sleep 1; waybar -l debug 2>&1 | logger -t werkos-waybar) &
+(
+	while [ ! -e /run/werkos-live-logs-ready ]; do
+		sleep 1
+	done
+	waybar -l debug > /run/werkos-live-logs/waybar.log 2>&1
+) &
 mako >/dev/null 2>&1 &
 werkos-clipboard watch >/dev/null 2>&1 &
 werkos-conky >/dev/null 2>&1 &

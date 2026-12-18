@@ -12,7 +12,17 @@ class ReleaseConfigurationTests(unittest.TestCase):
         profile = (ROOT / "iso" / "profiles" / "werkos-universal.conf").read_text(
             encoding="utf-8"
         )
+        self.assertIn("nvme_core.io_timeout=30", profile)
         build_iso = (ROOT / "iso" / "build-iso.sh").read_text(encoding="utf-8")
+        live_log_run = (
+            ROOT
+            / "iso"
+            / "overlay-include"
+            / "etc"
+            / "sv"
+            / "werkos-live-logs"
+            / "run"
+        ).read_text(encoding="utf-8")
         greetd = (ROOT / "iso" / "live-config" / "greetd.toml").read_text(
             encoding="utf-8"
         )
@@ -35,11 +45,15 @@ class ReleaseConfigurationTests(unittest.TestCase):
 
         self.assertIn("socklog-void", profile)
         self.assertIn("socklog-unix nanoklogd", build_iso)
+        self.assertIn("werkos-live-logs", build_iso)
+        self.assertIn("dmesg --follow --ctime --color never", live_log_run)
+        self.assertIn("WerkOS-logs", live_log_run)
         self.assertIn("iso/live-config/greetd.toml", build_iso)
         self.assertNotIn("--issue", greetd)
         self.assertIn("[initial_session]", greetd)
         self.assertIn(
-            'command = "dbus-run-session werkos-labwc-session"',
+            'command = "/usr/bin/env dbus-run-session -- '
+            '/usr/bin/werkos-labwc-session"',
             greetd,
         )
         self.assertIn('user = "anon"', greetd)
@@ -346,6 +360,8 @@ class ReleaseConfigurationTests(unittest.TestCase):
         foot = (ROOT / "configs" / "desktop" / "foot" / "foot.ini").read_text(
             encoding="utf-8"
         )
+        self.assertIn("[colors-dark]", foot)
+        self.assertNotIn("[colors]\n", foot)
         self.assertIn("clipboard-copy=Control+c", foot)
         self.assertIn("clipboard-paste=Control+v", foot)
         self.assertIn(r"\x03=Control+Alt+c", foot)
@@ -645,7 +661,7 @@ class ReleaseConfigurationTests(unittest.TestCase):
             self.assertIn(shortcut, control)
         self.assertIn("Exec=werkos-labwc-session", session)
         self.assertIn("werkos-idle", labwc_autostart)
-        self.assertIn("waybar -l debug 2>&1 | logger -t werkos-waybar", labwc_autostart)
+        self.assertIn("waybar -l debug > /run/werkos-live-logs/waybar.log", labwc_autostart)
         self.assertIn('<mousebind button="Left" action="Press">', labwc_config)
         self.assertIn('<action name="None" />', labwc_config)
         self.assertIn('<mousebind button="Right" action="Press">', labwc_config)

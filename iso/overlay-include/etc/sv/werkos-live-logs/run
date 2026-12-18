@@ -1,0 +1,76 @@
+#!/bin/sh
+set -eu
+
+ready=/run/werkos-live-logs-ready
+mount_dir=/run/werkos-live-logs-usb
+log_dir=/run/werkos-live-logs
+device=/dev/mapper/VentoyPart
+fallback_device=/dev/disk/by-label/Ventoy
+
+mkdir -p "${mount_dir}" "${log_dir}"
+
+find_usb_ntfs_partition() {
+	local disk disk_name candidate
+
+	for disk in $(lsblk -ndo NAME,TRAN 2>/dev/null | awk '$2=="usb" {print "/dev/"$1}'); do
+		disk_name=${disk#/dev/}
+		for candidate in $(lsblk -nrpo NAME,TYPE,FSTYPE,PKNAME 2>/dev/null \
+			| awk -v disk="${disk_name}" \
+				'$2=="part" && $3=="ntfs" && $4==disk {print $1}'); do
+			if [ -b "${candidate}" ]; then
+				printf '%s\n' "${candidate}"
+				return 0
+			fi
+		done
+	done
+
+	return 1
+}
+
+attempt=0
+while [ ! -b "${device}" ] && [ ! -b "${fallback_device}" ] \
+	&& [ "${attempt}" -lt 30 ]; do
+	sleep 1
+	attempt=$((attempt + 1))
+done
+
+if [ -b "${device}" ]; then
+	log_device=${device}
+elif [ -b "${fallback_device}" ]; then
+	log_device=${fallback_device}
+else
+	log_device=$(find_usb_ntfs_partition || true)
+fi
+
+if [ -n "${log_device}" ] \
+	&& mount -o rw,nosuid,nodev,noexec "${log_device}" "${mount_dir}" \
+	&& mountpoint -q "${mount_dir}"; then
+	mkdir -p "${mount_dir}/WerkOS-logs"
+	if mount --bind "${mount_dir}/WerkOS-logs" "${log_dir}"; then
+		printf '%s\n' ready > "${ready}"
+	else
+		umount "${mount_dir}" || true
+	fi
+fi
+
+if [ ! -e "${ready}" ]; then
+	printf '%s\n' "WerkOS: Ventoy log storage unavailable; live diagnostics are temporary." > /dev/console
+	printf '%s\n' temporary > "${ready}"
+fi
+
+{
+	printf 'WerkOS live diagnostics\n'
+	date -u
+	uname -a
+	printf '\n-- block devices --\n'
+	lsblk -f
+	printf '\n-- mounts --\n'
+	mount
+	printf '\n-- runit services --\n'
+	sv status /etc/service/* 2>&1 || true
+	printf '\n-- processes --\n'
+	ps auxww
+} > "${log_dir}/system.txt"
+
+dmesg --ctime --color never > "${log_dir}/kernel.log"
+exec dmesg --follow --ctime --color never >> "${log_dir}/kernel.log"
