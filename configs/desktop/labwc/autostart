@@ -10,6 +10,10 @@ werkos-wallpaper >/dev/null 2>&1 &
 	done
 	waybar -l debug > /run/werkos-live-logs/waybar.log 2>&1
 ) &
+(while true; do
+	pgrep -x waybar >/dev/null 2>&1 || waybar >/dev/null 2>&1 &
+	sleep 5
+done) &
 mako >/dev/null 2>&1 &
 werkos-clipboard watch >/dev/null 2>&1 &
 werkos-conky >/dev/null 2>&1 &

@@ -17,4 +17,35 @@ fi
 XKB_DEFAULT_LAYOUT="$keyboard_layouts"
 XKB_DEFAULT_OPTIONS="grp:alt_shift_toggle"
 export XKB_DEFAULT_LAYOUT XKB_DEFAULT_OPTIONS
-exec labwc
+
+labwc_config="${XDG_CONFIG_HOME:-${HOME}/.config}/labwc"
+waybar_config="${XDG_CONFIG_HOME:-${HOME}/.config}/waybar"
+mkdir -p "$labwc_config" "$waybar_config"
+
+for file in rc.xml autostart; do
+	if [ -r "/etc/skel/.config/labwc/$file" ]; then
+		if [ ! -s "$labwc_config/$file" ]; then
+			cp -f "/etc/skel/.config/labwc/$file" "$labwc_config/$file"
+		fi
+	fi
+done
+
+if [ -r /etc/skel/.config/waybar/config.jsonc ] \
+	&& [ ! -s "$waybar_config/config.jsonc" ]; then
+	mkdir -p "$waybar_config"
+	cp -f /etc/skel/.config/waybar/config.jsonc "$waybar_config/config.jsonc"
+fi
+if [ -r /etc/skel/.config/waybar/style.css ] \
+	&& [ ! -s "$waybar_config/style.css" ]; then
+	mkdir -p "$waybar_config"
+	cp -f /etc/skel/.config/waybar/style.css "$waybar_config/style.css"
+fi
+
+mkdir -p "${XDG_CONFIG_HOME:-${HOME}/.config}/foot"
+if [ -r /etc/skel/.config/foot/foot.ini ] \
+	&& [ ! -s "${XDG_CONFIG_HOME:-${HOME}/.config}/foot/foot.ini" ]; then
+	cp -f /etc/skel/.config/foot/foot.ini \
+		"${XDG_CONFIG_HOME:-${HOME}/.config}/foot/foot.ini"
+fi
+
+exec labwc -C "$labwc_config"

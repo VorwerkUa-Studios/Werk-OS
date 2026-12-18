@@ -631,6 +631,9 @@ class ReleaseConfigurationTests(unittest.TestCase):
 
     def test_control_center_has_keyboard_device_and_power_settings(self):
         control = (ROOT / "configs" / "bin" / "werkos-control").read_text(encoding="utf-8")
+        labwc_wrapper = (ROOT / "configs" / "bin" / "werkos-labwc-session").read_text(
+            encoding="utf-8"
+        )
         session = (ROOT / "configs" / "desktop" / "sessions" / "werkos-labwc.desktop").read_text(
             encoding="utf-8"
         )
@@ -660,6 +663,8 @@ class ReleaseConfigurationTests(unittest.TestCase):
         for shortcut in ("Win+Shift+S", "Win+V", "Ctrl+C / Ctrl+V"):
             self.assertIn(shortcut, control)
         self.assertIn("Exec=werkos-labwc-session", session)
+        self.assertIn("/etc/skel/.config/labwc", labwc_wrapper)
+        self.assertIn('exec labwc -C "$labwc_config"', labwc_wrapper)
         self.assertIn("werkos-idle", labwc_autostart)
         self.assertIn("waybar -l debug > /run/werkos-live-logs/waybar.log", labwc_autostart)
         self.assertIn('<mousebind button="Left" action="Press">', labwc_config)
