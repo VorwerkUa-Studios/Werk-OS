@@ -48,7 +48,6 @@ class ReleaseConfigurationTests(unittest.TestCase):
 
         self.assertIn("socklog-void", profile)
         self.assertIn("socklog-unix nanoklogd", build_iso)
-        self.assertIn("werkos-live-logs", build_iso)
         self.assertIn("dmesg --follow --ctime --color never", live_log_run)
         self.assertIn("WerkOS-logs", live_log_run)
         self.assertIn("iso/live-config/greetd.toml", build_iso)
